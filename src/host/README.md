@@ -50,9 +50,22 @@ boot, the system grows the root partition to fill the card.
 
 ## Network
 
-Use a **USB Ethernet adapter** in one of the USB-A ports. Any adapter Linux supports works (r8152, ax88179, …),
-and it gets an address by DHCP. The board's own Wi-Fi is an AIC8800 module on USB, which has no driver in the
-mainline kernel. A public server is better on a cable anyway.
+A **USB Wi-Fi stick** in one of the USB-A ports (or a USB Ethernet adapter, which works by DHCP with nothing to set
+up). The board's own Wi-Fi is an AIC8800 module on USB, which has no driver in the mainline kernel. The stick needs
+one: MediaTek (mt76: MT7601U, MT7612U, MT7921AU …) and most current Realtek chips (rtw88/rtw89, r8188eu) are fine;
+the firmware comes with the image.
+
+Wi-Fi passwords stay out of the image and this repository. After flashing, the card's FAT partition (`FIRMWARE`)
+shows up in Finder: make a folder `wifi` on it with one file per network, named after the network, e.g.
+`wifi/MyNet.psk`:
+
+```
+[Security]
+Passphrase=the password
+```
+
+(an open network: an empty `wifi/MyNet.open`). The box copies them to `/var/lib/iwd` on every boot and connects.
+Names with spaces or special characters follow iwd's rules (see `man iwd.network`).
 
 ## Updates
 

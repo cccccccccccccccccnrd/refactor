@@ -23,7 +23,7 @@ Outside size: 98.8 × 82.6 × 36 mm (base 33 mm, cover 3 mm plus a 2 mm rim that
 | 4 | M3 × 8 countersunk screws (ISO 10642 / DIN 7991) | the cover |
 | 8 | female Dupont crimp housings (or jumper wires to cut) | onto the button wires, for the header |
 | 1 | USB-C power supply, 5 V | the board's power, through the left wall |
-| 1 | USB Ethernet adapter | the network (see `src/host/README.md`) |
+| 1 | USB Wi-Fi stick (or USB Ethernet adapter) | the network (see `src/host/README.md`) |
 | 1 | microSD card, 16 GB or more | NixOS |
 | | glue or VHB tape | the base onto the printer |
 
@@ -55,7 +55,7 @@ Outside size: 98.8 × 82.6 × 36 mm (base 33 mm, cover 3 mm plus a 2 mm rim that
 5. Close the cover with the four countersunk screws.
 6. Clean the printer's side with isopropyl alcohol, then glue the base on, back plate flat against the printer and
    the USB-A ports pointing down. Leave the printer's own vents and paper path free.
-7. Plug in the Ethernet adapter (one USB-A port), power (USB-C on the left), and press print.
+7. Plug in the Wi-Fi stick (one USB-A port), power (USB-C on the left), and press print.
 
 ## What's been checked
 

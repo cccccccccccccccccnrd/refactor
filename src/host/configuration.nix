@@ -16,9 +16,34 @@
   networking.hostName = "refactor";
   time.timeZone = "Europe/Berlin"; # the date on the back of the cover
 
-  # the network: a USB Ethernet adapter in one of the USB-A ports (the board's own Wi-Fi, an AIC8800 on USB,
-  # has no driver in the mainline kernel). Any adapter Linux knows works (r8152, ax88179, …), by DHCP.
+  # the network: a USB Wi-Fi stick (or a USB Ethernet adapter) in one of the USB-A ports, by DHCP. The board's
+  # own Wi-Fi, an AIC8800 on USB, has no driver in the mainline kernel.
   networking.useDHCP = true;
+  networking.wireless.iwd.enable = true;
+  hardware.enableRedistributableFirmware = true; # the sticks' firmware (MediaTek, Realtek, …)
+  # Wi-Fi passwords don't go into the image (nor this repository): after flashing, the card's FAT partition
+  # (FIRMWARE, it shows up in Finder) takes a folder wifi/ with one iwd file per network, e.g. wifi/MyNet.psk:
+  #   [Security]
+  #   Passphrase=…
+  # On every boot they are copied to /var/lib/iwd, where iwd finds them (see src/host/README.md).
+  systemd.services.wifi-from-card = {
+    description = "Wi-Fi networks from the SD card's FIRMWARE partition";
+    wantedBy = [ "multi-user.target" ];
+    before = [ "iwd.service" ];
+    path = [ pkgs.util-linux ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      dev=/dev/disk/by-label/${config.sdImage.firmwarePartitionName}
+      [ -e "$dev" ] || exit 0
+      m=$(mktemp -d)
+      mount -o ro "$dev" "$m" || exit 0
+      mkdir -p /var/lib/iwd
+      for f in "$m"/wifi/*.psk "$m"/wifi/*.open; do
+        [ -e "$f" ] && install -m 600 "$f" /var/lib/iwd/
+      done
+      umount "$m"
+    '';
+  };
 
   # administration over SSH, by key only
   services.openssh = {
