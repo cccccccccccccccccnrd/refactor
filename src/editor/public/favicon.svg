@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" shape-rendering="crispEdges">
+  <!-- black square with the white "r" from the logo font (Sharp), centred -->
+  <rect width="1600" height="1600" fill="#000"/>
+  <path transform="translate(380 950) scale(0.6 -0.6)" fill="#fff" d="M0 0V500H200V400H400V300H200V0ZM400 400V500H1200V400ZM1200 400H1400V300H1200Z"/>
+</svg>

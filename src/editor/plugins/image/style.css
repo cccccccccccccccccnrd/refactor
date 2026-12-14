@@ -1,0 +1,6 @@
+.image-empty {
+  display: grid; place-items: center; text-align: center;
+  background: repeating-linear-gradient(45deg, #eee 0 2mm, #f8f8f8 2mm 4mm);
+  color: #888; font: 7pt monospace; padding: 2mm;
+}
+.image-dither { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }

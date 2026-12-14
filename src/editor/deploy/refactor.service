@@ -1,0 +1,23 @@
+# systemd unit for running refactor on a plain Debian box (the print box itself runs NixOS: see src/host).
+#   sudo cp deploy/refactor.service /etc/systemd/system/ && sudo systemctl enable --now refactor
+[Unit]
+Description=refactor zine editor
+After=network-online.target cups.service
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/refactor/src/editor
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+Environment=PORT=80
+Environment=PRINTER=zine_printer
+Environment=LP_OPTIONS=-o media=A6
+# the hardware print button (see README, "The print button"); the user must be in the `input` group
+# Environment=BUTTON_DEVICE=/dev/input/by-id/usb-…-event-kbd
+# Environment=BUTTON_KEY=28
+# Environment=REFACTOR_KEY=change-me
+# Port 80 without root:
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target

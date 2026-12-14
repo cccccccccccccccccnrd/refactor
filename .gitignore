@@ -1,0 +1,13 @@
+node_modules/
+.DS_Store
+*.log
+# the editor's zine, uploads and printed PDFs (local state, not source)
+src/editor/data/
+# a licensed font, not ours to publish
+src/editor/plugins/comic-code/files/
+# nix build results
+result
+result-*
+# python caches (hw/)
+__pycache__/
+.venv/

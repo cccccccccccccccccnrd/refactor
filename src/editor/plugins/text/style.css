@@ -1,0 +1,13 @@
+/* text that doesn't fit its box (editor only): a red hairline at the bottom and a pill like the name tags */
+.el-inner.text-overflow { box-shadow: inset 0 calc(-1.5px * var(--inv, 1)) 0 #ff2d55; }
+.el-inner.text-overflow::after {
+  content: 'text overflows';
+  position: absolute; right: calc(3px * var(--inv, 1)); bottom: calc(4px * var(--inv, 1)); z-index: 1;
+  padding: 0 calc(7px * var(--inv, 1)) 0 calc(17px * var(--inv, 1));
+  border: calc(1px * var(--inv, 1)) solid rgb(255 255 255 / 0.22); border-radius: calc(999px * var(--inv, 1));
+  /* the red dot sits in the pill, the rest is the tags' black glass */
+  background: radial-gradient(circle at calc(9px * var(--inv, 1)) 50%, #ff2d55 calc(3px * var(--inv, 1)), transparent calc(3.5px * var(--inv, 1))), rgb(0 0 0 / 0.92);
+  color: #fff; font: 400 calc(11px * var(--inv, 1)) / 1.45 'Comic Code', ui-monospace, monospace;
+  text-transform: lowercase; white-space: nowrap; pointer-events: none;
+}
+.el-inner [contenteditable] { outline: none; cursor: var(--cur-text, text); min-height: 1em; }

@@ -1,0 +1,19 @@
+{
+  "name": "refactor",
+  "version": "0.1.0",
+  "description": "refactor: multiplayer A6 zine editor with a plugin system, built for 40c3",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch-path=server server/index.js",
+    "print": "node -e \"fetch('http://127.0.0.1:'+(process.env.PORT||8040)+'/api/print',{method:'POST'}).then(r=>r.json()).then(console.log,console.error)\"",
+    "sim": "node scripts/sim.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

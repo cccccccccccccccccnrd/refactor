@@ -1,0 +1,6 @@
+Cursors: "WinClassic Linux Silver" by nibbler (with help from CursorCollectonist)
+https://www.rw-designer.com/cursor-set/winclassic-linux-silver
+License: Creative Commons Attribution-NonCommercial (CC BY-NC)
+
+Converted from the set's .cur files to PNG (plus nearest-neighbour 2x copies for sharp screens),
+hotspots taken from the .cur files. Files renamed after the CSS cursor they stand in for.

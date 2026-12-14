@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>refactor</title>
+  <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
+  <link rel="preload" href="/fonts/sharp.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="/page.css">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/panel.css">
+</head>
+<body>
+  <main>
+    <!-- the whole zine: every spread below each other, every page live and editable (built by app.js) -->
+    <section id="stage">
+      <div id="doc"></div>
+    </section>
+
+    <!-- Top centre: one floating pill, always there. At rest it only shows the logo and is as wide as the logo;
+         hovering it (or tapping it) widens it and swaps the logo for the tools. Back to the logo after a while
+         without use (see app.js, "top bar"). -->
+    <div id="bar" role="toolbar" aria-label="refactor">
+      <div id="brand" title="refactor · Logo font: Web437 Sharp PC3K Alt-2x by VileR (int10h.org), CC BY-SA 4.0 · Cursors: WinClassic Linux Silver by nibbler (rw-designer.com), CC BY-NC"><span>refactor</span></div>
+      <div id="bar-tools">
+        <div id="tools"></div>
+        <span class="sep"></span>
+        <div id="zoom" class="seg" role="group" aria-label="Zoom">
+          <button data-zoom="-" aria-label="Zoom out">−</button>
+          <button data-zoom="true" title="True size: as big as it prints (calibrate in the panel)">1:1</button>
+          <button data-zoom="+" aria-label="Zoom in">+</button>
+        </div>
+        <span class="sep"></span>
+        <a id="info-btn" class="ghost round" href="/#panel" title="Panel (Tab)" aria-label="Panel" aria-pressed="false"><span class="ico-panel" aria-hidden="true"></span></a>
+        <button id="mag-btn" class="ghost round" type="button" title="Magazine: the finished zine, to flip through (M)" aria-label="Magazine mode" aria-pressed="false"><span class="ico-mag" aria-hidden="true"></span></button>
+        <div id="presence" tabindex="0" aria-describedby="who">
+          <span id="conn"></span>
+          <span id="online"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- floats in on the right only while something is selected -->
+    <div id="who" role="tooltip"></div>
+    <aside id="panel" class="card">
+      <div id="panel-grip" title="drag to move · double-click to dock it on the right again"></div>
+      <div id="inspector"></div>
+    </aside>
+  </main>
+
+  <!-- calibration: a light veil, so the pages behind resize live with the slider; click outside or Esc closes -->
+  <div id="calib" role="dialog" aria-label="Calibrate true size">
+    <div class="calib-box">
+      <div id="card"><span>hold a bank card here and slide until it fits<br><small>85.6 × 54 mm</small></span></div>
+      <input type="range" id="ppm" min="2" max="10" step="0.01" aria-label="Screen scale">
+    </div>
+  </div>
+  <dialog id="name-dlg">
+    <form method="dialog">
+      <h1 class="dlg-brand">refactor</h1>
+      <h2>Who are you?</h2>
+      <p class="note">Your name is shown to others while you edit.</p>
+      <input name="name" maxlength="24" required autocomplete="nickname" placeholder="Nickname">
+      <div class="row"><button class="accent">Let's make a zine</button></div>
+    </form>
+  </dialog>
+
+  <div id="toasts"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
