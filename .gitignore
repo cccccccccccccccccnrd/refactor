@@ -11,3 +11,5 @@ result-*
 # python caches (hw/)
 __pycache__/
 .venv/
+# FreeCAD's backups
+*.FCBak

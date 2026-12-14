@@ -2,7 +2,7 @@
 
 The print box runs NixOS from a microSD card. It serves the editor (`src/editor`) publicly through Caddy on
 ports 80 and 443, prints to the paper printer over the network with CUPS, and reads the four buttons on the
-case through the board's GPIO header.
+mount through the board's GPIO header.
 
 ```
 flake.nix          nixosConfigurations.refactor, and the SD card image
