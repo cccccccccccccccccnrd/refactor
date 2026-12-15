@@ -4,7 +4,7 @@ export default function versions(zine) {
   const send = (action, n) => zine.send('versions', { action, n });
   const number = n => String(n).padStart(3, '0');
   const track = h('div.version-track', { role: 'listbox', 'aria-label': 'Versions', tabIndex: 0 });
-  const wheel = h('aside.version-wheel', { hidden: true }, h('span', 'versions'), track);
+  const wheel = h('aside.version-wheel', { hidden: true }, track);
   const pages = h('div.version-pages');
   const samples = h('div.version-samples', { hidden: true });
   const info = h('span', { role: 'status' });

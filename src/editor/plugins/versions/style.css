@@ -7,8 +7,6 @@
   body.has-sel:has(#panel:not(.floating)) > .version-wheel { right: calc(var(--panel-w, 280px) + 24px); }
 }
 body:is(.dash-open, .mag-open, .offline) > .version-wheel { display: none; }
-.version-wheel > span { display: block; margin-bottom: 5px; }
-body > .version-wheel > span { position: absolute; inset: auto 0 calc(50% + 15px); }
 body > .version-wheel .version-track { clip-path: inset(calc(50% - 15px) 0 0); }
 
 .version-track {
