@@ -33,6 +33,12 @@ function mount(zine, strip, pin) {
   const name = previous === 'custom' || Object.hasOwn(PERSONALITIES, previous) ? previous : 'writer';
   const key = 'refactor:bot:' + name;
   let script = localStorage.getItem(key) || example(name);
+  // Older autosaved starters can have custom weights. Leave other programs and drafts alone.
+  const starter = script.replace(/^\/\/ higher numbers make an action more likely\n/, '').trim();
+  if (starter.startsWith('while (true) {\n  await bot.choose({\n') && starter.endsWith('\n  });\n}') &&
+      starter.split('\n').slice(2, -2).every(line => /^\s*\w+:\s*\d+(?:\.\d+)?,?$/.test(line))) {
+    script = script.replace(/^[ \t]*remove(?:Spread)?: .*\n/gm, '');
+  }
   const edit = h('button.hold-pressed', { 'aria-expanded': 'false', onclick: toggleEditor }, 'bot program');
   const status = h('span.bot-status', { role: 'status' });
   const fewer = h('button', { 'aria-label': 'one bot fewer', title: 'one bot fewer', onclick: () => stop([...bots.values()].at(-1)) }, '−');
