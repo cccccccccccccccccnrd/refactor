@@ -4,7 +4,9 @@ import { gzip, gunzip } from 'node:zlib';
 import { promisify } from 'node:util';
 
 const compress = promisify(gzip), decompress = promisify(gunzip);
-const LIMIT = 120, BATCH = 3, QUIET = 1500, MIN_INTERVAL = 5000;
+const RECENT = 120, INTERVAL = 10 * 60 * 1000;
+const bucket = entry => Math.floor(entry.at / INTERVAL);
+const BATCH = 3, QUIET = 1500, MIN_INTERVAL = 5000;
 
 async function read(file) {
   return (await decompress(await fs.readFile(file))).toString();
@@ -53,7 +55,8 @@ export default async function versions(api) {
     const file = ({ n, at }) => path.join(dir, `${n}-${at}.json.gz`);
     await migrate(api, dir, entries, file);
     let changes = 0, first = 0, last = 0, group, timer, closing = false;
-    const list = () => ({ entries, dirty: changes > 0 });
+    // Include the newest permanent checkpoint so clients can merge their older pages.
+    const list = () => ({ entries: entries.slice(-RECENT - 1), more: entries.length > RECENT + 1, dirty: changes > 0 });
     const announce = () => api.broadcast(id, list());
 
     // Serialize writes and restores, not editing. Compression and disk I/O run off-thread.
@@ -84,12 +87,15 @@ export default async function versions(api) {
       const json = JSON.stringify(doc);
       const entry = { n: (entries.at(-1)?.n || 0) + 1, at: Date.now() };
       await write(file(entry), json);
-      entries.push(entry);
-      while (entries.length > LIMIT) {
-        try { await fs.unlink(file(entries[0])); }
-        catch (error) { api.log('Could not prune snapshot:', error.message); break; }
-        entries.shift();
+      // Only the entry leaving the recent window can expire. Keep the last in each ten minutes.
+      const i = entries.length - RECENT;
+      if (i >= 0 && bucket(entries[i]) === bucket(entries[i + 1])) {
+        try {
+          await fs.unlink(file(entries[i]));
+          entries.splice(i, 1);
+        } catch (error) { api.log('Could not prune snapshot:', error.message); }
       }
+      entries.push(entry);
       // Edits may have landed during compression. Keep them dirty for the next checkpoint.
       changes = JSON.stringify(api.zines.get(id)) === json ? 0 : 1;
       first = last = Date.now();
@@ -112,6 +118,11 @@ export default async function versions(api) {
 
     async function message(msg, client) {
       if (msg?.action === 'list') return client.reply(list());
+      if (msg?.action === 'older') {
+        const end = entries.findIndex(entry => entry.n === msg.n);
+        if (end < 0) return client.reply(list());
+        return client.reply({ older: entries.slice(Math.max(0, end - RECENT), end), more: end > RECENT });
+      }
       if (msg?.action !== 'preview' && msg?.action !== 'restore') return;
       if (msg.action === 'restore' && !client.admin) return client.reply({ error: 'Only the host can restore versions' });
       const entry = entries.find(item => item.n === msg.n);

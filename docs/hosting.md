@@ -32,7 +32,8 @@ When the server opens an older A6 zine, it scales it to A7 and keeps the origina
 
 The `versions` plugin runs in the editor service. No separate daemon.
 
-- Storage: `DATA_DIR/versions/<zine-id>/<number>-<timestamp>.json.gz`. Keep the latest 120 snapshots per zine. Back up `uploads/` with them.
+- Storage: `DATA_DIR/versions/<zine-id>/<number>-<timestamp>.json.gz`. Back up `uploads/` with them.
+- Retention: latest 120 snapshots per zine, plus the last snapshot in every older ten-minute clock window indefinitely. Empty windows add nothing. The wheel loads older checkpoints on demand. Monitor free space: the archive has no size cap.
 - PNGs: embedded PNGs move to `uploads/<sha256>.png` on first startup, including archived versions. Back up the entire data directory before upgrading. Keep referenced uploads, even after deleting images from the live zine.
 - Autosave: every two seconds while editing, plus a final flush on graceful shutdown.
 - Capture: three edits or 1.5 seconds of inactivity, at least five seconds apart during normal editing. Compression and snapshot I/O run asynchronously. Repeated updates to one object are grouped. Continuous edits checkpoint within 10 seconds. Only complete spreads are saved.

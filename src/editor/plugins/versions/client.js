@@ -12,11 +12,15 @@ export default function versions(zine) {
   const dialog = h('dialog.version-preview', { 'aria-label': 'Version preview' },
     pages, h('div.version-controls.card', info, live, restore));
   document.body.append(wheel, dialog);
-  let history = [], selected = 0, anchor, request, head;
+  let history = [], more = false, loading = false, selected = 0, anchor, request, head;
 
   function draw() {
     const index = history.findIndex(item => item.n === selected);
     wheel.hidden = !history.length;
+    if (more && !loading && index >= history.length - 10) {
+      loading = true;
+      send('older', history.at(-1).n);
+    }
     const keep = new Set();
     for (let i = Math.max(0, index - 4); i < Math.min(history.length, index + 5); i++) {
       const { n, at } = history[i];
@@ -153,7 +157,7 @@ export default function versions(zine) {
   }, true);
 
   zine.on('connect', () => send('list'));
-  zine.on('disconnect', () => { history = []; close(); });
+  zine.on('disconnect', () => { history = []; more = loading = false; close(); });
   zine.on('reset', close);
   zine.on('plugin:versions', msg => {
     if (msg.error) {
@@ -161,9 +165,16 @@ export default function versions(zine) {
       zine.toast(msg.error);
     } else if (msg.entries) {
       head = msg.dirty ? null : msg.entries.at(-1)?.n;
-      history = [{ n: 0 }, ...msg.entries.reverse().slice(msg.dirty ? 0 : 1)];
+      const older = msg.more ? history.filter(item => item.n && item.n < msg.entries[0].n) : [];
+      if (!older.length) more = msg.more;
+      history = [{ n: 0 }, ...msg.entries.reverse().slice(msg.dirty ? 0 : 1), ...older];
       if (selected && !history.some(item => item.n === selected)) close();
       else draw();
+    } else if (msg.older) {
+      loading = false;
+      more = msg.more;
+      history.push(...msg.older.reverse());
+      draw();
     } else if (msg.snapshot && msg.n === selected) show(msg.snapshot);
   });
 }

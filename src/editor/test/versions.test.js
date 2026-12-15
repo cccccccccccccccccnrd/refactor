@@ -65,19 +65,33 @@ test('versions persist complete spreads, preview privately and restore only for 
   assert.notEqual(doc().epoch, epoch);
 });
 
-test('retention keeps 120 snapshots per zine with increasing numbers across restarts', async t => {
-  const { request, op, restart, dir } = await setup(t);
+test('retention keeps the latest 120 and the last checkpoint of every older active ten minutes', async t => {
+  const start = Math.floor(Date.now() / 600000) * 600000;
+  let now = start + 599998;
+  t.mock.method(Date, 'now', () => now);
+  const { request, op, restart, dir, doc } = await setup(t);
   op({ t: 'page.add', id: 'left' });
   op({ t: 'page.add', id: 'right' });
-  for (let i = 0; i < 121; i++) {
+  // Versions 1 and 2 share a bucket; 3 starts the next. Skip two empty windows.
+  for (let i = 0; i < 122; i++) {
+    now = start + (i === 0 ? 599999 : i === 1 ? 600000 : 2400000 + i);
     op({ t: 'el.add', page: 'left', el: { id: 'test' + i, type: 'text' } });
     await restart();
   }
-  const { entries } = await request('list');
-  assert.equal(entries.length, 120);
-  assert.equal(fs.readdirSync(dir).filter(name => name.endsWith('.gz')).length, 120);
-  assert.equal(entries.at(-1).n, 122);
+  const { entries, more } = await request('list');
+  assert.equal(more, true);
+  assert.equal(entries.length, 121);
+  assert.equal(entries[0].n, 3);
+  assert.equal(entries.at(-1).n, 123);
+  assert.equal(fs.readdirSync(dir).filter(name => name.endsWith('.gz')).length, 122);
+  assert.deepEqual(await request('older', 3), { older: [{ n: 2, at: start + 599999 }], more: false });
   assert.ok((await request('preview', 1)).error);
+  assert.equal((await request('preview', 2)).snapshot.pages[2].elements.length, 1);
+  assert.equal(await request('restore', 2, true), undefined);
+  assert.equal(doc().pages[2].elements.length, 1);
+  await restart();
+  assert.equal((await request('preview', 2)).snapshot.pages[2].elements.length, 1);
+  assert.ok((await request('preview', 4)).error);
 });
 
 test('a damaged snapshot or incomplete live spread cannot replace the zine', async t => {
