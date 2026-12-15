@@ -64,7 +64,7 @@ export default function versions(zine) {
     pages.classList.add('loading');
     draw();
     clearTimeout(request);
-    request = setTimeout(() => send('preview', n), 80);
+    request = setTimeout(() => send('preview', n), 220);
   }
 
   function step(delta) {

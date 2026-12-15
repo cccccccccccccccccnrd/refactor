@@ -43,6 +43,25 @@ function cleanProps(props) {
   return JSON.parse(json);
 }
 
+// Bot artwork used to be copied into every save, snapshot and preview.
+function storePng(dir, props) {
+  const prefix = 'data:image/png;base64,';
+  if (!dir || typeof props?.src !== 'string' || !props.src.startsWith(prefix)) return false;
+  const encoded = props.src.slice(prefix.length);
+  const bytes = Buffer.from(encoded, 'base64');
+  if (bytes.toString('base64') !== encoded || !bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return false;
+  const name = crypto.createHash('sha256').update(bytes).digest('hex') + '.png';
+  const file = path.join(dir, name);
+  if (!fs.existsSync(file)) {
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, bytes, { flush: true });
+    fs.renameSync(tmp, file);
+  }
+  if (!fs.readFileSync(file).equals(bytes)) throw new Error('Stored PNG does not match its hash');
+  props.src = '/uploads/' + name;
+  return true;
+}
+
 // Geometry fields allowed on elements, with clamps.
 const GEOM = {
   x: [-PAGE.w, PAGE.w * 2],
@@ -53,7 +72,7 @@ const GEOM = {
   z: [-1e6, 1e6],
 };
 
-function cleanElement(el) {
+function cleanElement(el, uploads) {
   if (!el || !isId(el.id) || typeof el.type !== 'string' || !/^[a-z0-9_-]{1,32}$/i.test(el.type)) {
     throw new Error('invalid element');
   }
@@ -63,6 +82,7 @@ function cleanElement(el) {
     if (v !== undefined) out[k] = v;
   }
   out.props = cleanProps(el.props) || {};
+  if (out.type === 'image') storePng(uploads, out.props);
   if (typeof el.by === 'string') out.by = el.by.slice(0, 40);
   return out;
 }
@@ -124,7 +144,7 @@ export function applyOp(zine, op, meta = {}) {
         const i = zine.pages.findIndex((p) => p.id === op.after);
         if (i >= 0) index = i + 1;
       }
-      const elements = Array.isArray(op.elements) ? op.elements.slice(0, MAX_ELEMENTS).map(cleanElement) : [];
+      const elements = Array.isArray(op.elements) ? op.elements.slice(0, MAX_ELEMENTS).map(el => cleanElement(el, meta.uploads)) : [];
       zine.pages.splice(index, 0, { id, elements });
       return { t: op.t, id, after: op.after ?? null, elements };
     }
@@ -147,7 +167,7 @@ export function applyOp(zine, op, meta = {}) {
     case 'el.add': {
       const p = page(op.page);
       if (p.elements.length >= MAX_ELEMENTS) throw new Error('too many elements');
-      const el = cleanElement(op.el);
+      const el = cleanElement(op.el, meta.uploads);
       el.at = Date.now(); // when it was placed (shown in the object panel)
       if (p.elements.some((e) => e.id === el.id)) throw new Error('duplicate element');
       p.elements.push(el);
@@ -158,6 +178,7 @@ export function applyOp(zine, op, meta = {}) {
       const el = p.elements.find((e) => e.id === op.id);
       if (!el) throw new Error('no such element');
       const patch = cleanPatch(op.patch);
+      if (el.type === 'image') storePng(meta.uploads, patch.props);
       const { props, ...geom } = patch;
       Object.assign(el, geom);
       // props are merged key by key so two people editing different props don't clobber each other
@@ -201,6 +222,8 @@ export function applyOp(zine, op, meta = {}) {
 
 export class Store {
   constructor(dir) {
+    this.uploads = path.join(dir, 'uploads');
+    fs.mkdirSync(this.uploads, { recursive: true });
     this.dir = path.join(dir, 'zines');
     fs.mkdirSync(this.dir, { recursive: true });
     this.zines = new Map();
@@ -228,15 +251,24 @@ export class Store {
         console.warn(`[store] could not read ${f}: ${e.message}`);
       }
     }
-    for (const id of migrated) {
-      this.saveNow(id);
-      console.log(`[store] zine ${id} scaled from A6 to A7`);
+    for (const z of this.zines.values()) {
+      if (this.externalize(z) || migrated.includes(z.id)) this.saveNow(z.id);
     }
     if (this.zines.size === 0) {
       const z = emptyZine('refactor');
       this.zines.set(z.id, z);
       this.saveNow(z.id);
     }
+  }
+
+  externalize(zine) {
+    let changed = false;
+    for (const page of zine.pages) {
+      for (const el of page.elements) {
+        if (el.type === 'image' && storePng(this.uploads, el.props)) changed = true;
+      }
+    }
+    return changed;
   }
 
   list() {
@@ -259,7 +291,7 @@ export class Store {
   apply(id, op, meta = {}) {
     const z = this.zines.get(id);
     if (!z) throw new Error('no such zine');
-    const out = applyOp(z, op, meta);
+    const out = applyOp(z, op, { ...meta, uploads: this.uploads });
     this.save(id);
     return out;
   }
@@ -269,6 +301,7 @@ export class Store {
     if (!current || snapshot?.id !== id || !snapshot.pages?.length || snapshot.pages.length % 2) {
       throw new Error('Invalid snapshot');
     }
+    this.externalize(snapshot);
     const restored = { ...snapshot, epoch: newId(16) };
     this.zines.set(id, restored);
     try {
@@ -283,7 +316,7 @@ export class Store {
 
   save(id) {
     if (this.timers.has(id)) return;
-    this.timers.set(id, setTimeout(() => this.saveNow(id), 400));
+    this.timers.set(id, setTimeout(() => this.saveNow(id), 2000));
   }
 
   saveNow(id) {

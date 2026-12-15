@@ -28,8 +28,6 @@ const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const KEY = process.env.REFACTOR_KEY || process.env.ZINE_KEY || ''; // ZINE_KEY: old name, still read
 const MAX_UPLOAD = 20 * 1024 * 1024;
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-
 const store = new Store(DATA_DIR);
 const rooms = new Map(); // zineId -> Set<client>
 
@@ -375,6 +373,7 @@ function connect(ws, zineId, req) {
   ws.on('pong', () => (ws.isAlive = true));
 
   ws.on('message', (raw) => {
+    if (shuttingDown) return;
     let msg;
     try {
       msg = JSON.parse(raw);
@@ -444,8 +443,12 @@ setInterval(() => {
   }
 }, 20000).unref();
 
-const shutdown = () => {
-  plugins.unloadAll();
+let shuttingDown = false;
+const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  server.close();
+  await plugins.close();
   store.flush();
   process.exit(0);
 };

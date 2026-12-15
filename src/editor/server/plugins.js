@@ -46,13 +46,16 @@ export class PluginHost extends EventEmitter {
     return found;
   }
 
-  unloadAll() {
-    for (const p of this.plugins.values()) this.unload(p);
-    this.plugins.clear();
+  async unloadAll() {
+    for (const p of this.plugins.values()) {
+      this.plugins.delete(p.name);
+      try { await p.dispose?.(); }
+      catch (error) { console.error(`[plugins] ${p.name} dispose failed:`, error); }
+    }
   }
 
   async loadAll() {
-    this.unloadAll();
+    await this.unloadAll();
     for (const info of this.scan()) {
       const p = { ...info, routes: [], hooks: {}, fields: new Map(), dispose: null, error: null };
       this.plugins.set(info.name, p);
@@ -75,14 +78,6 @@ export class PluginHost extends EventEmitter {
     }
   }
 
-  unload(p) {
-    try {
-      p.dispose?.();
-    } catch (e) {
-      console.error(`[plugins] ${p.name} dispose failed:`, e);
-    }
-  }
-
   makeApi(p) {
     const host = this;
     const tag = `[${p.name}]`;
@@ -101,6 +96,7 @@ export class PluginHost extends EventEmitter {
       zines: {
         list: () => host.core.store.list(),
         get: (id) => host.core.store.get(id),
+        externalize: (doc) => host.core.store.externalize(doc),
       },
       /** Apply an op as the server (it is broadcast to everyone). */
       apply: (zineId, op) => host.core.apply(zineId, op, { plugin: p.name }),
@@ -189,16 +185,25 @@ export class PluginHost extends EventEmitter {
     };
   }
 
+  async close() {
+    this.watcher?.close();
+    clearTimeout(this.reloadTimer);
+    await this.reloading;
+    await this.unloadAll();
+  }
+
   watch() {
-    let t;
+    this.reloading = Promise.resolve();
     try {
-      fs.watch(this.dir, { recursive: true }, (_ev, file) => {
+      this.watcher = fs.watch(this.dir, { recursive: true }, (_ev, file) => {
         if (file && /(^|[/\\])\./.test(file)) return;
-        clearTimeout(t);
-        t = setTimeout(async () => {
-          console.log(`[plugins] change detected (${file}), reloading`);
-          await this.loadAll();
-          this.emit('reload');
+        clearTimeout(this.reloadTimer);
+        this.reloadTimer = setTimeout(() => {
+          this.reloading = this.reloading.then(async () => {
+            console.log(`[plugins] change detected (${file}), reloading`);
+            await this.loadAll();
+            this.emit('reload');
+          }).catch(error => console.error('[plugins] reload failed:', error));
         }, 300);
       });
     } catch (e) {

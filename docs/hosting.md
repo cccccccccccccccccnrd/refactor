@@ -33,7 +33,9 @@ When the server opens an older A6 zine, it scales it to A7 and keeps the origina
 The `versions` plugin runs in the editor service. No separate daemon.
 
 - Storage: `DATA_DIR/versions/<zine-id>/<number>-<timestamp>.json.gz`. Keep the latest 120 snapshots per zine. Back up `uploads/` with them.
-- Capture: three edits or 1.5 seconds of inactivity. Repeated updates to one object are grouped. Continuous edits checkpoint within 10 seconds. Only complete spreads are saved.
+- PNGs: embedded PNGs move to `uploads/<sha256>.png` on first startup, including archived versions. Back up the entire data directory before upgrading. Keep referenced uploads, even after deleting images from the live zine.
+- Autosave: every two seconds while editing, plus a final flush on graceful shutdown.
+- Capture: three edits or 1.5 seconds of inactivity, at least five seconds apart during normal editing. Compression and snapshot I/O run asynchronously. Repeated updates to one object are grouped. Continuous edits checkpoint within 10 seconds. Only complete spreads are saved.
 - Preview: all connected editors. Select a number on the right or press Ctrl+Alt+Z (⌘⌥Z). **Live** or **Esc** exits.
 - Restore: open [localhost:8040](http://localhost:8040) directly on the host. Select a version, click **restore** and confirm. Proxied connections cannot restore.
 - Restore saves the current zine first, stops bots without cleanup, clears personal undo/redo and replaces the shared document. To reverse it, restore the preceding snapshot. Unsent edits from the previous document are not replayed. If a tab has unsent work, it attempts to keep its pre-restore JSON in `sessionStorage` under `refactor:recovery:<zine-id>` until the tab closes.
