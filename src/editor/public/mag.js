@@ -45,7 +45,7 @@ let finishMorph;
 function morph(m, opening) {
   const stage = document.querySelector('#stage');
   const animations = [];
-  const timing = { duration: 420, direction: opening ? 'normal' : 'reverse', fill: 'both' };
+  const timing = { duration: 780, direction: opening ? 'normal' : 'reverse', fill: 'both' };
   const animate = (node, frames) => animations.push(node.animate(frames, timing));
   const done = () => {
     finishMorph = null;
@@ -68,14 +68,22 @@ function morph(m, opening) {
     if (!sheet) continue;
     const { slot, transform } = sheet;
     animate(slot, [
-      { transform: 'none', easing: 'cubic-bezier(.22,.72,.24,1)' },
-      { transform, offset: .78 },
+      { transform: 'none', easing: 'cubic-bezier(.32,0,.2,1)' },
+      { transform, offset: .57 },
       { transform },
     ]);
   }
-  // Keep the text solid until both surfaces coincide.
-  animate(stage, [{ opacity: 1 }, { opacity: 1, offset: .8 }, { opacity: 0 }]);
-  animate(m.root, [{ opacity: 0 }, { opacity: 0, offset: .7 }, { opacity: 1 }]);
+  // Carry both surfaces through the same motion while the texture replaces the live text.
+  const lift = [
+    { transform: 'none', easing: 'ease-in-out' },
+    { transform: 'translateY(-10px) scale(1.035)', offset: .43, easing: 'ease-in-out' },
+    { transform: 'none' },
+  ];
+  animate(stage, lift);
+  animate(m.root.querySelector('canvas'), lift);
+  animate(m.root.querySelector('.mag-overlay'), lift);
+  animate(stage, [{ opacity: 1 }, { opacity: 1, offset: .53, easing: 'ease-in' }, { opacity: 0 }]);
+  animate(m.root, [{ opacity: 0 }, { opacity: 0, offset: .38, easing: 'ease-in-out' }, { opacity: 1 }]);
   finishMorph = done;
   animations.at(-1).onfinish = done;
 }

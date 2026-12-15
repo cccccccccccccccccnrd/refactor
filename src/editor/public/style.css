@@ -567,16 +567,18 @@ dialog .row input { flex: 1; }
 #mag canvas.prev { cursor: var(--cur-page-prev); }
 #mag canvas.orbit { cursor: var(--cur-grabbing); }
 #stage.morphing { pointer-events: none; }
-#stage.morphing .spread-pages { box-shadow: none; }
-#stage.morphing :is(.pnum, .spread-head, .sheet.over),
-#stage.morphing .slot::after, #stage.morphing .sheet::after { opacity: 0; }
+#stage .spread-pages { transition: box-shadow .3s ease; }
+#stage :is(.pnum, .spread-head, .sheet.over), #stage .slot::after, #stage .sheet::after { transition: opacity .3s ease; }
+body.mag-open #stage .spread-pages { box-shadow: none; }
+body.mag-open #stage :is(.pnum, .spread-head, .sheet.over),
+body.mag-open #stage .slot::after, body.mag-open #stage .sheet::after { opacity: 0; }
 /* the panel still opens over the magazine */
 body.mag-open #panel { z-index: 16; }
 /* nor laid out while the magazine covers it: only when its live pages are drawn (they ask for sizes) */
 body.mag-open #stage:not(.morphing) { visibility: hidden; content-visibility: hidden; }
 /* in magazine mode the bar only zooms, opens the panel (and leaves): the tools rest, greyed out */
 body.mag-open #tools { opacity: 0.3; pointer-events: none; filter: grayscale(1); }
-body.mag-open #tools { transition: opacity 0.2s ease; }
+#tools { transition: opacity .3s ease, filter .3s ease; }
 .mag-error { position: absolute; inset: 0; display: grid; place-content: center; color: var(--ink-2); pointer-events: none; }
 .mag-foot { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; text-align: center; }
 /* the spreads on a wheel lying on its side (see where() in mag.js) */
