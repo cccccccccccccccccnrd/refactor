@@ -34,15 +34,24 @@ function mount(zine, strip, pin) {
   const key = 'refactor:bot:' + name;
   let script = localStorage.getItem(key) || example(name);
   const edit = h('button', { 'aria-expanded': 'false', onclick: toggleEditor }, 'bot script');
+  const status = h('span.bot-status', { role: 'status' });
   const fewer = h('button', { 'aria-label': 'one bot fewer', title: 'one bot fewer', onclick: () => stop([...bots.values()].at(-1)) }, '−');
   const count = h('output', { 'aria-label': 'your bots' });
   const more = h('button', { 'aria-label': 'one more bot', title: 'one more bot', onclick: () => {
     if (!editor || editor.applyScript?.()) add();
   } }, '+');
-  strip.append(h('div.bot-bar', edit, h('div.seg.p-seg.bot-count', fewer, count, more)));
+  strip.append(h('div.bot-bar', edit, status, h('div.seg.p-seg.bot-count', fewer, count, more)));
 
-  function update() {
-    count.value = String(bots.size);
+  function update(error) {
+    const states = [...bots.values()].map((bot) => bot.state);
+    let label = 'idle';
+    if (!connected) label = 'offline';
+    else if (states.includes('starting')) label = 'starting';
+    else if (states.includes('running')) label = states.includes('finished') ? '1 running' : 'running';
+    else if (bots.size) label = 'finished';
+    else if (error) label = 'error';
+    if (status.textContent !== label) status.textContent = label;
+    if (count.value !== String(bots.size)) count.value = String(bots.size);
     fewer.disabled = !bots.size;
     more.disabled = !connected || bots.size >= 2;
   }
@@ -61,6 +70,7 @@ function mount(zine, strip, pin) {
     editor.remove();
     editor = null;
     edit.setAttribute('aria-expanded', 'false');
+    edit.classList.remove('accent');
     document.removeEventListener('click', outside, true);
   }
   function outside(e) {
@@ -70,6 +80,7 @@ function mount(zine, strip, pin) {
     if (editor) return closeEditor();
     const host = editor = h('div.bot-code');
     edit.setAttribute('aria-expanded', 'true');
+    edit.classList.add('accent');
     document.addEventListener('click', outside, true);
     try {
       const { editScript } = await import('./editor.js');
@@ -94,7 +105,7 @@ function mount(zine, strip, pin) {
     if (!connected || bots.size >= 2) return;
     const run = ++nextRun;
     if (!zine.send('bots', { action: 'start', run })) return zine.toast('Disconnected');
-    const bot = { run };
+    const bot = { run, state: 'starting' };
     bots.set(run, bot);
     bot.timer = setTimeout(() => stop(bot, 'Could not start bot.'), 5000);
     update();
@@ -106,7 +117,7 @@ function mount(zine, strip, pin) {
     bot.frame?.remove();
     if (notify) zine.send('bots', { action: 'stop', run: bot.run });
     if (message) zine.toast(message);
-    update();
+    update(message);
   }
   // The watchdog times the script's decisions, not the server's typing or movement.
   function resume(bot) {
@@ -126,10 +137,16 @@ function mount(zine, strip, pin) {
       if (data?.finished === true) {
         port1.close();
         frame.remove();
+        bot.state = 'finished';
+        update();
         return;
       }
       if (typeof data?.name !== 'string') return stop(bot, 'Invalid bot action.');
       if (!zine.send('bots', { action: 'call', run: bot.run, name: data.name, arg: data.arg })) return stop(bot, 'Disconnected');
+      if (bot.state === 'starting') {
+        bot.state = 'running';
+        update();
+      }
       bot.timer = setTimeout(() => stop(bot, 'Action timed out.'), 300000);
     };
     frame.onload = () => {
