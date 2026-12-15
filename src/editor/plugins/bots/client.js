@@ -175,7 +175,7 @@ function mount(zine, strip, pin) {
     if (msg.error) return stop(bot, msg.error, false);
     if (msg.started && !bot.frame) {
       const checkbox = h('input', {
-        type: 'checkbox', checked: bot.cleanup, 'aria-label': 'clean up after ' + msg.name,
+        type: 'checkbox', checked: bot.cleanup, 'aria-label': 'clean up after this bot',
         onchange() {
           if (zine.send('bots', { action: 'cleanup', run: bot.run, cleanup: checkbox.checked })) bot.cleanup = checkbox.checked;
           else checkbox.checked = bot.cleanup;

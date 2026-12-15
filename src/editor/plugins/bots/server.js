@@ -1,10 +1,12 @@
-import { BotActions, freeName, MAX_BOTS } from './engine.js';
+import { BotActions, MAX_BOTS } from './engine.js';
 import { PERSONALITIES } from './personalities.js';
 import { FORMATS, newId } from '../../server/store.js';
 
 // Only these high-level actions cross the wire. In particular, never accept an op,
 // an element id, a drag target or a method name chosen from the bot's prototype.
 const actions = new Set(Object.keys(PERSONALITIES.writer));
+
+const botName = (client) => (typeof client.name === 'string' && client.name.trim() || 'anon') + ' bot';
 
 class Bot extends BotActions {
   constructor(api, zineId, name, client) {
@@ -153,7 +155,10 @@ export default function (api) {
   }
 
   api.on('presence', (_, client) => {
-    for (const bot of owned(client.id)) bot.peer.update({ cur: client.cur || null });
+    for (const bot of owned(client.id)) {
+      bot.name = botName(client);
+      bot.peer.update({ name: bot.name, cur: client.cur || null });
+    }
   });
   api.on('message', async (zineId, msg, client) => {
     const run = msg?.run;
@@ -163,8 +168,8 @@ export default function (api) {
     const bot = mine.find((b) => b.runId === run);
     if (msg.action === 'start') {
       if (bot || mine.length >= 2) return reply({ error: 'You can run up to two bots.' });
-      const name = freeName(new Set([...active].map((b) => b.name)));
-      if (!name) return reply({ error: `All ${MAX_BOTS} bot slots are in use.` });
+      if (active.size >= MAX_BOTS) return reply({ error: `All ${MAX_BOTS} bot slots are in use.` });
+      const name = botName(client);
       const runner = new Bot(api, zineId, name, client);
       runner.runId = run;
       runner.cleanup = msg.cleanup === true;

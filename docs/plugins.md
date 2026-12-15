@@ -129,7 +129,7 @@ export default function (api) {
 
 - `api.on('op', (zineId, op, meta) => …)` runs after an edit. Read documents with `api.zines.list()` and `api.zines.get(id)`.
 - `connect` and `disconnect` receive `(zineId, client)`. `client.id` identifies one connection. `api.peers(zineId)` returns a map of public presence records; treat it as read-only.
-- `api.on('presence', (zineId, client) => …)` runs when a participant changes a registered presence field. For example, bots mirror their owner's cursor theme without handling every pointer movement.
+- `api.on('presence', (zineId, client) => …)` runs when a participant changes their name or a registered presence field. For example, bots mirror their owner's cursor theme without handling every pointer movement.
 - `api.createPeer(zineId, presence)` returns a virtual participant with `id`, `update(patch)` and `leave()`. Virtual peers don't count toward the cover lock. Release connection-owned resources on disconnect. Return a cleanup function from the server module to stop timers and remove remaining peers on reload or shutdown. See [bots](bots.md).
 - `api.route('GET', '/stats', handler)` mounts at `/api/p/<folder>/stats`. Handlers receive `(req, res, url)`. Anchored regular expressions match absolute paths. Helpers include `api.dataDir`, `api.send(res, status, body)` and `api.serveFile(res, base, rel, options)`.
 - `beforePrint` can change the print job, including `copies`, `printer` and `lpArgs`. `afterPdf` can replace `job.pdf`. Return the updated job for the next plugin.

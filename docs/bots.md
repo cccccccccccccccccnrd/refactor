@@ -2,7 +2,7 @@
 
 ## Run your own bots
 
-Open the panel and look below the people list. Your bots stay just above the controls, separate from the scrolling list of other people and their bots. They use your cursor theme and follow changes immediately.
+Open the panel and look below the people list. Your bots stay just above the controls, separate from the scrolling list of other people and their bots. Both use the same name, e.g. `cnrd bot`, without numbers. They follow changes to your name and cursor theme immediately.
 
 1. Click **bot program** to edit the JavaScript your bots run, right above the controls. It autosaves in this browser. Click outside the editor, click the button again or press **Esc** to return to the people list.
 2. Press **+** once or twice. Both bots run independent copies of the same program. **−** stops the most recently added bot. The number between the buttons counts only your bots. The status beside **bot program** shows whether they're starting, running or finished. The button has a silver border while at least one program is running.

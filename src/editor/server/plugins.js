@@ -114,7 +114,7 @@ export class PluginHost extends EventEmitter {
        * Hooks:
        *   'op'          (zineId, op, meta)            after an op was applied
        *   'connect' / 'disconnect' (zineId, client)   real editor connections
-       *   'presence'    (zineId, client)              a registered presence field changed
+       *   'presence'    (zineId, client)              name or a registered presence field changed
        *   'message'     (zineId, data, client)        zine.send(name, data); client.reply(data) is private
        *   'beforePrint' (job) => job                  change the print job (e.g. job.lpArgs, job.copies)
        *   'afterPdf'    (job) => job                  job.pdf is a path; you may replace it (imposition, …)

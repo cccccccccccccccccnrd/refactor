@@ -37,7 +37,7 @@ function setup(t) {
     return response;
   }
   const call = (name, arg) => send('a', 'call', name, arg);
-  const theme = (id, cur) => hooks.presence(z.id, { id, cur });
+  const theme = (id, cur, name = 'cnrd') => hooks.presence(z.id, { id, cur, name });
   return { z, send, peers, moves, ops, apply, sleep, call, unload, theme, disconnect: (id) => hooks.disconnect(z.id, { id }) };
 }
 
@@ -48,6 +48,7 @@ test('each connection controls its own two bots, even with matching names and ru
     for (const run of [1, 2]) {
       const bot = await start(id, run);
       assert.ok(bot.started);
+      assert.equal(bot.name, 'cnrd bot');
       assert.equal(peers.get(bot.peerId).name, bot.name);
     }
     assert.ok((await start(id, 3)).error);
@@ -75,9 +76,12 @@ test('changing or resetting a cursor updates only the owner’s bots, even while
   const other = await send('b', 'start');
   const cursors = () => [a, b, other].map(({ peerId }) => peers.get(peerId).cur);
   theme('b', 'pink');
-  theme('a', 'silver');
+  theme('a', 'silver', 'alex');
+  const names = () => [a, b, other].map(({ peerId }) => peers.get(peerId).name);
+  assert.deepEqual(names(), ['alex bot', 'alex bot', 'cnrd bot']);
   assert.deepEqual(cursors(), ['silver', 'silver', 'pink']);
-  theme('a', null);
+  theme('a', null, '');
+  assert.deepEqual(names(), ['anon bot', 'anon bot', 'cnrd bot']);
   assert.deepEqual(cursors(), [null, null, 'pink']);
   unload();
 });
@@ -124,10 +128,11 @@ test('opt-in cleanup removes empty pairs after the last sharing bot stops', asyn
   assert.equal(z.pages.length, 2);
 });
 
-test('the shared name pool remains bounded and releases slots on disconnect', async (t) => {
+test('the shared bot count remains bounded even with identical names and releases slots on disconnect', async (t) => {
   const { send, peers, disconnect, unload } = setup(t);
   for (let i = 0; i < 24; i++) assert.ok((await send(i, 'start')).started);
-  assert.equal(new Set([...peers.values()].map((p) => p.name)).size, 24);
+  assert.equal(peers.size, 24);
+  assert.ok([...peers.values()].every(p => p.name === 'cnrd bot'));
   assert.ok((await send(24, 'start')).error);
   disconnect(0);
   assert.ok((await send(24, 'start')).started);

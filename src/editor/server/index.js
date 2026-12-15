@@ -404,8 +404,9 @@ function connect(ws, zineId, req) {
         const fieldsChanged = plugins.cleanPresence(pr, clean, client.presence);
         if (typeof clean.name === 'string') clean.name = clean.name.slice(0, 32);
         if (JSON.stringify(clean).length > 2000) break;
+        const renamed = 'name' in clean && clean.name !== client.presence.name;
         update(clean);
-        if (fieldsChanged) plugins.hook('presence', zineId, info());
+        if (renamed || fieldsChanged) plugins.hook('presence', zineId, info());
         break;
       }
       case 'plugin':
