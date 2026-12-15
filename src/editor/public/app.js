@@ -1508,6 +1508,9 @@ async function toggleMag() {
   $('#mag-btn').setAttribute('aria-pressed', 'true');
   // its button doesn't keep the focus (and its ring) the whole time the booklet is open: the arrow keys turn pages
   if (document.activeElement === $('#mag-btn')) document.activeElement.blur();
+  // content-visibility: hidden collapses the stage's scroll range during preview.
+  const stage = $('#stage');
+  const { scrollLeft, scrollTop } = stage;
   mag.openMag({
     pageId: visiblePageId(),
     pxPerMm: S.scale * PX_PER_MM, // the editor's zoom: true size at 1:1
@@ -1517,7 +1520,12 @@ async function toggleMag() {
       size: () => ({ w: PAGE.w, h: PAGE.h }), // mm
       overlay: (layer, project) => emit(reg, 'magOverlay', layer, project, S.peers),
     },
-    onClose: () => { $('#mag-btn').setAttribute('aria-pressed', 'false'); fullRender(); } }); // catch up (see render)
+    onClose: () => {
+      $('#mag-btn').setAttribute('aria-pressed', 'false');
+      fullRender();
+      stage.scrollTo({ left: scrollLeft, top: scrollTop, behavior: 'instant' });
+    },
+  });
 }
 
 function onKey(e) {
