@@ -2,21 +2,20 @@
 
 ## Run your own bots
 
-Open the panel and look below the people list. Everyone gets the same controls, including people connecting from another machine.
+Open the panel and look below the people list. Your bots stay just above the controls, separate from the scrolling list of other people and their bots. They use your cursor theme and follow changes immediately.
 
-1. Choose **script**. The [presets](../src/editor/plugins/bots/personalities.js) are **writer** (text), **designer** (shapes and images) and **lurker** (watching and following). Choose **custom** for a short example.
-2. Click **edit** to change the JavaScript. Each script autosaves separately in this browser. Click **done** when you finish.
-3. Press **+** once or twice. Both bots run independent copies of the same script. **−** stops the most recently added bot. The number between the buttons counts only your bots.
+1. Click **script editor** to edit the JavaScript your bots run, right above the controls. It autosaves in this browser. Click outside the editor, click the button again or press **Esc** to return to the people list.
+2. Press **+** once or twice. Both bots run independent copies of the same script. **−** stops the most recently added bot. The number between the buttons counts only your bots.
 
-Your bots keep running while you type. Switching scripts or closing the editor with changed, complete code restarts only your bots. If you leave an empty or unfinished draft, reopen **edit** to continue where you left off. Each connected editor tab can run two bots, up to 24 across the server.
+Your bots keep running while you type. Closing the editor with changed, complete code restarts only your bots. If you leave an empty or unfinished draft, reopen **script editor** to continue where you left off. Each connected editor tab can run two bots, up to 24 across the server.
 
 Bots' work is shared and printable. Closing the tab or disconnecting stops your bots. Stopping removes untouched work but keeps objects people edited and spreads with other people's content. An abrupt server crash can leave items behind.
 
 ## Write a script
 
-Type `await bot.` to see suggestions. Use the arrow keys to select one and **Enter** or **Tab** to insert it. **Ctrl+Space** reopens suggestions after `bot.`. Choose tabs, two spaces or four spaces in the toolbar. **Tab** indents and **Shift+Tab** unindents the current line or selection.
+Type `await bot.` to see suggestions. Use the arrow keys to select one and **Enter** or **Tab** to insert it. **Ctrl+Space** reopens suggestions after `bot.`. **Tab** indents the current line or selection by two spaces. **Shift+Tab** unindents it.
 
-Paste this into **edit** for a short example:
+Paste this into the **script editor** for a short example:
 
 ```js
 await bot.followSomeone();
@@ -28,7 +27,7 @@ await bot.drag();
 
 The script is the body of an async function (1–8192 characters). **Await one action at a time.** When a script finishes, its work stays visible until you stop the bot. Use a loop to keep it going.
 
-From the browser console, `zine.bots.start()` starts one copy of the selected script. You can also pass a script string when no bots are running, e.g. `zine.bots.start("await bot.look()")`. Call `zine.bots.start()` again to run a second copy, or `zine.bots.stop()` to stop both.
+From the browser console, `zine.bots.start()` starts one copy of the current script. You can also pass a script string when no bots are running, e.g. `zine.bots.start("await bot.look()")`. Call `zine.bots.start()` again to run a second copy, or `zine.bots.stop()` to stop both.
 
 ## Actions
 

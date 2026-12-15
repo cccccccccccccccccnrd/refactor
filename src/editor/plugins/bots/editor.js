@@ -1,5 +1,5 @@
 import {
-  Compartment, EditorState, EditorView, tooltips, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
+  EditorState, EditorView, tooltips, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
   defaultKeymap, history, historyKeymap, indentWithTab, indentUnit, indentOnInput, bracketMatching,
   javascriptLanguage, oneDark, autocompletion, acceptCompletion, closeBrackets, closeBracketsKeymap,
   ifNotIn, snippetCompletion,
@@ -32,22 +32,12 @@ function problem(text) {
   return error;
 }
 
-export function editScript(h, name, key, script, apply) {
+export function editScript(host, key, script, apply, toast) {
   const draft = key + ':draft';
   const doc = localStorage.getItem(draft) ?? script;
-  const status = h('span.note', { role: 'status' }, problem(doc) || 'autosave');
-  const unit = new Compartment();
-  const indent = h('select', { 'aria-label': 'indentation' },
-    h('option', { value: '  ' }, '2 spaces'), h('option', { value: '    ' }, '4 spaces'), h('option', { value: '\t' }, 'tabs'));
-  indent.value = localStorage.getItem('refactor:bot:indent') || (/^\t/m.test(doc) ? '\t' : '  ');
-  if (!indent.value) indent.selectedIndex = 0;
-  const host = h('div.bot-code');
-  const dialog = h('dialog.bot-editor', { 'aria-labelledby': 'bot-title' },
-    h('div.bot-editor-bar', h('h2', { id: 'bot-title' }, name), status, indent, h('button', { onclick: () => dialog.close() }, 'done')),
-    host);
 
   // Keep incomplete drafts recoverable without replacing the runnable version.
-  let pending;
+  let pending, warning;
   function save(text) {
     const error = problem(text);
     pending = undefined;
@@ -58,42 +48,34 @@ export function editScript(h, name, key, script, apply) {
         localStorage.removeItem(draft);
         pending = text;
       }
-      status.textContent = error ? `draft saved · ${error}` : 'saved';
+      warning = error && `draft saved · ${error}`;
     } catch {
-      status.textContent = 'could not save';
+      warning = 'could not save script';
     }
   }
 
-  document.body.append(dialog);
-  dialog.showModal();
   const view = new EditorView({
     parent: host, doc,
     extensions: [
       lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), javascriptLanguage,
       oneDark, bracketMatching(), closeBrackets(), indentOnInput(), EditorView.lineWrapping,
-      EditorState.tabSize.of(4), unit.of(indentUnit.of(indent.value)),
+      EditorState.tabSize.of(2), indentUnit.of('  '),
       EditorView.contentAttributes.of({ 'aria-label': 'bot script', spellcheck: 'false', autocapitalize: 'off' }),
       tooltips({ tooltipSpace: () => host.getBoundingClientRect() }),
       autocompletion({ override: [complete] }),
       keymap.of([{ key: 'Tab', run: acceptCompletion }, indentWithTab, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
       EditorState.changeFilter.of((tr) => {
         if (tr.newDoc.length <= 8192) return true;
-        status.textContent = '8192 character limit';
+        toast('8192 character limit');
         return false;
       }),
       EditorView.updateListener.of((update) => { if (update.docChanged) save(update.state.doc.toString()); }),
     ],
   });
-  indent.onchange = () => {
-    view.dispatch({ effects: unit.reconfigure(indentUnit.of(indent.value)) });
-    view.focus();
-    try { localStorage.setItem('refactor:bot:indent', indent.value); }
-    catch { status.textContent = 'could not save indentation'; }
-  };
-  dialog.onclose = () => {
+  view.focus();
+  return () => {
     view.destroy();
-    dialog.remove();
+    if (warning) toast(warning);
     if (pending && pending !== script) apply(pending);
   };
-  view.focus();
 }

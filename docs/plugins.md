@@ -92,7 +92,7 @@ Register listeners during setup, before the document arrives. `zine.on(event, fn
 | --- | --- |
 | `connect`, `ready`, `disconnect` | `connect` fires on every server hello, `ready` only on the first document load, `disconnect` when the socket closes. |
 | `op`, `select`, `page`, `peers`, `inspector` | React to edits, selection, navigation, participants or inspector changes. `op` receives `(op, { local })`. |
-| `panel`, `panelClose` | `panel(main, strip)` mounts once. The strip below the people list is available to everyone. Use `zine.openPanel()`, `closePanel()` and `panelOpen()` to control it. |
+| `panel`, `panelClose` | `panel(main, strip, pin)` mounts once. Use `pin(peerId)` to keep a participant above the control strip until they leave. Use `zine.openPanel()`, `closePanel()` and `panelOpen()` to control it. |
 | `settingsRows`, `settings`, `shortcut` | Add custom rows to `(rows, settings)`, react to settings changes or handle a key outside text entry and dialogs. |
 | `presence`, `person` | Add fields to outgoing presence or badges to the people list with `person(slot, presence, refresh)`. Register each extra field on the server with `api.presenceField(key, sanitize)`. |
 | `overlay`, `magOverlay` | Draw on an editor page with `(layer, page, peers)` or the 3D preview with `(layer, project, peers)`. `project(pageId, x, y)` gives screen coordinates or `null`. Call `zine.refreshOverlay()` after assets load. |
@@ -129,6 +129,7 @@ export default function (api) {
 
 - `api.on('op', (zineId, op, meta) => …)` runs after an edit. Read documents with `api.zines.list()` and `api.zines.get(id)`.
 - `connect` and `disconnect` receive `(zineId, client)`. `client.id` identifies one connection. `api.peers(zineId)` returns a map of public presence records; treat it as read-only.
+- `api.on('presence', (zineId, client) => …)` runs when a participant changes a registered presence field. For example, bots mirror their owner's cursor theme without handling every pointer movement.
 - `api.createPeer(zineId, presence)` returns a virtual participant with `id`, `update(patch)` and `leave()`. Virtual peers don't count toward the cover lock. Release connection-owned resources on disconnect. Return a cleanup function from the server module to stop timers and remove remaining peers on reload or shutdown. See [bots](bots.md).
 - `api.route('GET', '/stats', handler)` mounts at `/api/p/<folder>/stats`. Handlers receive `(req, res, url)`. Anchored regular expressions match absolute paths. Helpers include `api.dataDir`, `api.send(res, status, body)` and `api.serveFile(res, base, rel, options)`.
 - `beforePrint` can change the print job, including `copies`, `printer` and `lpArgs`. `afterPdf` can replace `job.pdf`. Return the updated job for the next plugin.

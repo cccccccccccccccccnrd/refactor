@@ -37,15 +37,19 @@ function setup(t) {
     return response;
   }
   const call = (name, arg) => send('a', 'call', name, arg);
-  return { z, send, peers, moves, ops, apply, sleep, call, unload, disconnect: (id) => hooks.disconnect(z.id, { id }) };
+  const theme = (id, cur) => hooks.presence(z.id, { id, cur });
+  return { z, send, peers, moves, ops, apply, sleep, call, unload, theme, disconnect: (id) => hooks.disconnect(z.id, { id }) };
 }
 
 test('each connection controls its own two bots, even with matching names and run IDs', async (t) => {
   const { send, peers, disconnect, unload, z } = setup(t);
   const start = (id, run) => send(id, 'start', null, null, run);
   for (const id of ['remote', 'a']) {
-    assert.ok((await start(id, 1)).started);
-    assert.ok((await start(id, 2)).started);
+    for (const run of [1, 2]) {
+      const bot = await start(id, run);
+      assert.ok(bot.started);
+      assert.equal(peers.get(bot.peerId).name, bot.name);
+    }
     assert.ok((await start(id, 3)).error);
   }
   assert.equal(peers.size, 4);
@@ -61,6 +65,20 @@ test('each connection controls its own two bots, even with matching names and ru
   assert.equal(z.pages.length, 2);
   unload();
   assert.equal(peers.size, 0);
+});
+
+test('changing or resetting a cursor updates only the owner’s bots, even while idle', async (t) => {
+  const { send, peers, theme, unload } = setup(t);
+  const a = await send('a', 'start');
+  const b = await send('a', 'start', null, null, 2);
+  const other = await send('b', 'start');
+  const cursors = () => [a, b, other].map(({ peerId }) => peers.get(peerId).cur);
+  theme('b', 'pink');
+  theme('a', 'silver');
+  assert.deepEqual(cursors(), ['silver', 'silver', 'pink']);
+  theme('a', null);
+  assert.deepEqual(cursors(), [null, null, 'pink']);
+  unload();
 });
 
 test('a human edit keeps a shared spread after its creator has left', async (t) => {

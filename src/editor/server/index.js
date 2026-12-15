@@ -401,10 +401,11 @@ function connect(ws, zineId, req) {
         for (const k of ['name', 'color', 'page', 'cursor', 'sel', 'editing', 'view', 'away', 'drag']) if (k in pr) clean[k] = pr[k];
         if ('away' in clean) clean.away = clean.away === true;
         if ('drag' in clean) clean.drag = clean.drag === true;
-        plugins.cleanPresence(pr, clean);
+        const fieldsChanged = plugins.cleanPresence(pr, clean, client.presence);
         if (typeof clean.name === 'string') clean.name = clean.name.slice(0, 32);
         if (JSON.stringify(clean).length > 2000) break;
         update(clean);
+        if (fieldsChanged) plugins.hook('presence', zineId, info());
         break;
       }
       case 'plugin':

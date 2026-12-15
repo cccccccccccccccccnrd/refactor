@@ -21,7 +21,7 @@ offline edits when you reconnect.
 
 Open the [panel](http://localhost:8040/#panel) and click a name to jump to that person's page.
 The panel also shows recent activity and lets you change your name, cursor and snapping
-preferences. Below the people list, choose a script, edit it and use **+** or **−**
+preferences. Below the people list, open the **script editor** and use **+** or **−**
 to run up to two [bots](../../docs/bots.md) of your own.
 
 | Shortcut | Action |

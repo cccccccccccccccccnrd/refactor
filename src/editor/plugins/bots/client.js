@@ -1,11 +1,9 @@
 import { PERSONALITIES } from './personalities.js';
 
 const methods = Object.keys(PERSONALITIES.writer);
-const presets = { ...PERSONALITIES, custom: null };
-const key = 'refactor:bot:';
 
 function example(name) {
-  const weights = presets[name];
+  const weights = PERSONALITIES[name];
   if (!weights) return `// try your own actions here
 while (true) {
   await bot.wander();
@@ -23,28 +21,26 @@ ${choices}
 
 export default function (zine) {
   if (zine.mode !== 'editor') return;
-  zine.on('panel', (_, strip) => mount(zine, strip));
+  zine.on('panel', (_, strip, pin) => mount(zine, strip, pin));
 }
 
-function mount(zine, strip) {
+function mount(zine, strip, pin) {
   const { h } = zine;
   const bots = new Map();
   let nextRun = 0;
   let connected = false;
-  const select = h('select', { 'aria-label': 'script' }, ...Object.keys(presets).map((name) => h('option', { value: name }, name)));
-  const saved = localStorage.getItem(key + 'selected');
-  if (Object.hasOwn(presets, saved)) select.value = saved;
-  const source = () => localStorage.getItem(key + select.value) || example(select.value);
-  let script = source();
-  const edit = h('button', { 'aria-haspopup': 'dialog', onclick: openEditor }, 'edit');
+  // Reuse the last script's storage key so existing code and drafts survive.
+  const previous = localStorage.getItem('refactor:bot:selected');
+  const name = previous === 'custom' || Object.hasOwn(PERSONALITIES, previous) ? previous : 'writer';
+  const key = 'refactor:bot:' + name;
+  let script = localStorage.getItem(key) || example(name);
+  const edit = h('button', { 'aria-expanded': 'false', onclick: toggleEditor }, 'script editor');
   const fewer = h('button', { 'aria-label': 'one bot fewer', title: 'one bot fewer', onclick: () => stop([...bots.values()].at(-1)) }, '−');
   const count = h('output', { 'aria-label': 'your bots' });
   const more = h('button', { 'aria-label': 'one more bot', title: 'one more bot', onclick: add }, '+');
-  strip.append(h('div.bot-bar', h('label.bot-script', select, h('span', 'script')), edit, h('div.seg.p-seg.bot-count', fewer, count, more)));
+  strip.append(h('div.bot-bar', edit, h('div.seg.p-seg.bot-count', fewer, count, more)));
 
   function update() {
-    select.title = `script: ${select.value}`;
-    edit.title = `edit ${select.value}`;
     count.value = String(bots.size);
     fewer.disabled = !bots.size;
     more.disabled = !connected || bots.size >= 2;
@@ -56,22 +52,42 @@ function mount(zine, strip) {
     for (let i = 0; i < n; i++) add();
     update();
   }
-  select.onchange = () => {
-    localStorage.setItem(key + 'selected', select.value);
-    change(source());
-  };
 
-  async function openEditor() {
-    edit.disabled = true;
+  let editor;
+  function closeEditor() {
+    if (!editor) return;
+    editor.destroy?.();
+    editor.remove();
+    editor = null;
+    edit.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('click', outside, true);
+  }
+  function outside(e) {
+    if (!editor.contains(e.target) && !edit.contains(e.target)) closeEditor();
+  }
+  async function toggleEditor() {
+    if (editor) return closeEditor();
+    const host = editor = h('div.bot-code');
+    edit.setAttribute('aria-expanded', 'true');
+    document.addEventListener('click', outside, true);
     try {
       const { editScript } = await import('./editor.js');
-      editScript(h, select.value, key + select.value, script, change);
+      if (editor !== host) return;
+      strip.before(host);
+      host.destroy = editScript(host, key, script, change, zine.toast);
+      host.onkeydown = (e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        e.preventDefault();
+        e.stopPropagation();
+        closeEditor();
+        edit.focus();
+      };
     } catch (e) {
+      closeEditor();
       zine.toast(`Could not open script editor: ${e.message}`);
-    } finally {
-      edit.disabled = false;
     }
   }
+  zine.on('panelClose', closeEditor);
 
   function add() {
     if (!connected || bots.size >= 2) return;
@@ -130,7 +146,6 @@ function mount(zine, strip) {
       if (typeof text !== 'string' || !text.trim() || text.length > 8192) throw new Error('Expected 1–8192 characters of JavaScript.');
       if (text !== script) {
         if (bots.size) throw new Error('Both bots must use the same script.');
-        select.value = 'custom';
         script = text;
       }
       add();
@@ -141,7 +156,10 @@ function mount(zine, strip) {
     const bot = bots.get(msg.run);
     if (!bot) return;
     if (msg.error) return stop(bot, msg.error, false);
-    if (msg.started && !bot.frame) run(bot);
+    if (msg.started && !bot.frame) {
+      pin(msg.peerId);
+      run(bot);
+    }
     if (msg.done && bot.port) resume(bot);
   });
   zine.on('connect', () => { connected = true; update(); });

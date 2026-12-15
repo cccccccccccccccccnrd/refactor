@@ -114,6 +114,7 @@ export class PluginHost extends EventEmitter {
        * Hooks:
        *   'op'          (zineId, op, meta)            after an op was applied
        *   'connect' / 'disconnect' (zineId, client)   real editor connections
+       *   'presence'    (zineId, client)              a registered presence field changed
        *   'message'     (zineId, data, client)        zine.send(name, data); client.reply(data) is private
        *   'beforePrint' (job) => job                  change the print job (e.g. job.lpArgs, job.copies)
        *   'afterPdf'    (job) => job                  job.pdf is a path; you may replace it (imposition, …)
@@ -149,14 +150,18 @@ export class PluginHost extends EventEmitter {
     }
   }
 
-  cleanPresence(raw, out) {
+  cleanPresence(raw, out, previous) {
+    let changed = false;
     for (const p of this.plugins.values()) {
       for (const [key, clean] of p.fields) {
         if (!Object.hasOwn(raw, key) || Object.hasOwn(out, key)) continue;
-        try { out[key] = clean(raw[key]); }
-        catch (e) { console.error(`[plugins] ${p.name} invalid presence field ${key}:`, e); }
+        try {
+          out[key] = clean(raw[key]);
+          if (out[key] !== previous[key]) changed = true;
+        } catch (e) { console.error(`[plugins] ${p.name} invalid presence field ${key}:`, e); }
       }
     }
+    return changed;
   }
 
   findRoute(method, pathname) {

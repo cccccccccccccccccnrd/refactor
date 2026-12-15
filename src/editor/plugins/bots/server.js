@@ -159,6 +159,9 @@ export default function (api) {
     }
   }
 
+  api.on('presence', (_, client) => {
+    for (const bot of owned(client.id)) bot.peer.update({ cur: client.cur || null });
+  });
   api.on('message', async (zineId, msg, client) => {
     const run = msg?.run;
     if (!Number.isSafeInteger(run)) return;
@@ -172,7 +175,7 @@ export default function (api) {
       const runner = new Bot(api, zineId, name, client);
       runner.runId = run;
       active.add(runner);
-      return reply({ started: true, name });
+      return reply({ started: true, name, peerId: runner.me });
     }
     if (!bot) return;
     if (msg.action === 'stop') return stop([bot]);

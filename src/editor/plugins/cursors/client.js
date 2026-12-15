@@ -35,11 +35,15 @@ export function loadTheme(slug) {
 const FALLBACK = { grab: 'pointer', grabbing: 'pointer', copy: 'default', wait: 'progress', progress: 'default' };
 const KEYWORD = { default: 'default', pointer: 'pointer', text: 'text', move: 'move', 'ew-resize': 'ew-resize', 'ns-resize': 'ns-resize', 'nwse-resize': 'nwse-resize', 'nesw-resize': 'nesw-resize', 'not-allowed': 'not-allowed', crosshair: 'crosshair', grab: 'grab', grabbing: 'grabbing', copy: 'copy', wait: 'wait', progress: 'progress' };
 
+let currentTheme;
+
 /** Use a theme for this page's own cursors (null: the built-in WinClassic Silver). */
 export async function applyCursorTheme(slug) {
   let style = document.getElementById('cursor-theme');
   if (!style) document.head.append((style = Object.assign(document.createElement('style'), { id: 'cursor-theme' })));
+  currentTheme = slug;
   const t = await loadTheme(slug);
+  if (currentTheme !== slug) return;
   if (!t) return (style.textContent = '');
   const decl = [];
   for (const name of Object.keys(KEYWORD)) {

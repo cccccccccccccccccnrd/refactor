@@ -13,7 +13,7 @@ const $ = (s) => root.querySelector(s);
 const P = {
   get zine() { return ctx.zine(); },
   get peers() { return ctx.peers(); },
-  seen: new Map(), server: null,
+  pinned: new Set(), server: null,
 };
 const myName = () => localStorage.getItem('name') || 'someone';
 
@@ -104,11 +104,11 @@ function doing(p) {
 }
 
 function renderPeople() {
-  const rows = [];
-  const row = (name, you, p, last) => {
+  const rows = [], pinned = [];
+  const row = (name, you, p, id) => {
     const n = pageNo(p?.page);
     const where = n ? (n === 'cover' ? n : `p. ${n}`) : '';
-    // a click opens the page: one listener on the list (see build), as rows are updated in place
+    // Both lists delegate clicks because rows are updated in place.
     const el = h(n ? 'button.p-person' : 'div.p-person', { 'data-page': n ? p.page : null, title: n ? (n === "cover" ? "Open the cover" : `Open page ${n}`) : null },
       h('span.p-dot', { className: `p-dot${p?.away ? '' : ' on'}`, title: p?.away ? 'away' : 'active' }),
       h('span.p-badges'),
@@ -117,12 +117,13 @@ function renderPeople() {
       h('span.p-where', where),
     );
     emit(ctx.reg, 'person', el.querySelector('.p-badges'), p, () => refresh('people'));
-    rows.push(el);
+    (P.pinned.has(id) ? pinned : rows).push(el);
   };
-  row(myName(), true, ctx.self(), Date.now());
+  row(myName(), true, ctx.self());
   const others = [...P.peers.entries()].sort((a, b) => String(a[1].name).localeCompare(String(b[1].name)));
-  for (const [id, p] of others) row(p.name || 'anon', false, p, P.seen.get(id));
+  for (const [id, p] of others) row(p.name || 'anon', false, p, id);
   morph('#people', rows);
+  morph('#pinned-people', pinned);
 }
 
 // ---------------------------------------------------------------------------
@@ -201,12 +202,17 @@ async function loadServer() {
 const ALL = ['people', 'print'];
 
 function build() {
+  const jump = (e) => {
+    const row = e.target.closest('[data-page]');
+    if (row) openPage(row.dataset.page);
+  };
   root = h('div', { id: 'dash', role: 'dialog', 'aria-label': 'Panel', 'aria-hidden': 'true' },
     h('div.p-main',
       h('div.p-row',
         h('section.p-card.p-live',
-          h('div', { id: 'people', onclick: (e) => { const r = e.target.closest('[data-page]'); if (r) openPage(r.dataset.page); } }),
-          h('div.p-strip'),
+          h('div', { id: 'people', onclick: jump }),
+          h('div.p-strip', { id: 'pinned-people', role: 'group', 'aria-label': 'Pinned participants', onclick: jump }),
+          h('div.p-strip', { id: 'people-controls' }),
         ),
         h('section.p-card.p-you', h('div', { id: 'you' })),
       ),
@@ -214,7 +220,10 @@ function build() {
     ),
   );
   document.body.append(root);
-  emit(ctx.reg, 'panel', $('.p-main'), $('.p-strip'));
+  emit(ctx.reg, 'panel', $('.p-main'), $('#people-controls'), (id) => {
+    P.pinned.add(id);
+    refresh('people');
+  });
   // blend in one after the other, like a tracklist
   [...root.querySelectorAll('.p-card')].forEach((c, i) => c.style.setProperty('--i', i));
   // Tab opens and closes it (not while typing in a field, where it moves focus as usual)
@@ -318,6 +327,9 @@ export const panelOpen = () => isOpen;
 export function panelMessage(msg) {
   switch (msg.t) {
     case 'hello':
+      P.pinned.clear();
+      refresh(...ALL);
+      break;
     case 'nack':
       refresh(...ALL);
       break;
@@ -325,10 +337,10 @@ export function panelMessage(msg) {
       refresh('people', ...(msg.op.t.startsWith('page.') || msg.op.t === 'zine.format' ? ['print'] : []));
       break;
     case 'presence':
-      P.seen.set(msg.id, Date.now());
       refresh('people');
       break;
     case 'leave':
+      P.pinned.delete(msg.id);
       refresh('people');
       break;
     case 'printed':
