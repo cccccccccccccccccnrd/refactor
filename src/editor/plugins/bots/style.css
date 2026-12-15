@@ -13,9 +13,7 @@
 .p-live:has(> .bot-code) > :is(#people, #pinned-people) { display: none; }
 .bot-code {
   flex: 1; min-height: 0; margin-inline: -18px; text-transform: none;
-  border: 2px solid transparent; border-radius: 13px 13px 0 0; overflow: hidden;
-  background: linear-gradient(#0a0a0c, #0a0a0c) padding-box, conic-gradient(from var(--p-glint), var(--silver-stops)) border-box;
-  animation: var(--silver-glint);
+  border-radius: 13px 13px 0 0; overflow: hidden; background: #0a0a0c;
 }
 @media (max-width: 760px) { .bot-code { flex: none; height: min(50dvh, 320px); } }
 .bot-code .cm-editor { height: 100%; background: transparent; }
