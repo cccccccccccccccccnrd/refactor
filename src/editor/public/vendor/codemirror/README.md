@@ -7,9 +7,9 @@ npm install --ignore-scripts esbuild@0.28.2 @marijn/find-cluster-break@1.0.4 @co
 printf '%s\n' "export { EditorState } from '@codemirror/state';
 export { EditorView, tooltips, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter } from '@codemirror/view';
 export { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-export { bracketMatching, indentUnit, indentOnInput, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+export { syntaxTree, bracketMatching, indentUnit, indentOnInput, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 export { javascriptLanguage } from '@codemirror/lang-javascript';
-export { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, ifNotIn, snippetCompletion } from '@codemirror/autocomplete';
+export { startCompletion, acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, ifNotIn, snippetCompletion } from '@codemirror/autocomplete';
 export { tags } from '@lezer/highlight';" > entry.js
 npx esbuild entry.js --bundle --format=esm --minify --outfile=codemirror.js
 ```

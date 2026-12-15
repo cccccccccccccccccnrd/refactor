@@ -2,7 +2,7 @@ import {
   EditorState, EditorView, tooltips, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
   defaultKeymap, history, historyKeymap, indentWithTab, indentUnit, indentOnInput, bracketMatching,
   javascriptLanguage, syntaxHighlighting, HighlightStyle, tags, autocompletion, acceptCompletion, closeBrackets, closeBracketsKeymap,
-  ifNotIn, snippetCompletion,
+  ifNotIn, snippetCompletion, syntaxTree, startCompletion,
 } from '/vendor/codemirror/codemirror.js';
 import { PERSONALITIES } from './personalities.js';
 
@@ -17,8 +17,9 @@ const neon = HighlightStyle.define([
   { tag: tags.comment, color: '#98a3c7', fontStyle: 'italic' },
 ]);
 
+const actions = Object.keys(PERSONALITIES.writer);
 const options = [
-  ...[...Object.keys(PERSONALITIES.writer), 'followSomeone'].map((name) => ({
+  ...[...actions, 'followSomeone'].map((name) => ({
     label: name, type: 'method', detail: '()', apply: `${name}()`,
   })),
   snippetCompletion("write('${1:hello}')", { label: 'write', type: 'method', detail: '(text)' }),
@@ -28,9 +29,38 @@ const options = [
   ...['width', 'height', 'pages'].map((label) => ({ label, type: 'property', detail: label === 'pages' ? 'inside pages' : 'mm' })),
 ];
 
+function weightOptions(state, pos, explicit) {
+  const node = syntaxTree(state).resolveInner(pos, -1);
+  let object = node;
+  while (object && object.name !== 'ObjectExpression') object = object.parent;
+  if (object?.name !== 'ObjectExpression' || object.parent.name !== 'ArgList') return null;
+  const callee = object.parent.prevSibling;
+  if (!callee || state.sliceDoc(callee.from, callee.to) !== 'bot.choose') return null;
+
+  const props = object.getChildren('Property');
+  const key = props.find(p => p.from <= pos && pos <= p.firstChild.to)?.firstChild;
+  if (key && key.name !== 'PropertyDefinition') return null;
+  const from = key?.from ?? pos;
+  let before = object.childBefore(from);
+  while (before?.type.is('Comment') && before.to <= pos) before = before.prevSibling;
+  if (before?.name !== '{' && before?.name !== ',') return null;
+  if (!key && before.to > pos) return null;
+
+  const used = new Set(props.map(p => state.sliceDoc(p.from, p.firstChild.to).replace(/^['"]|['"]$/g, '')));
+  const rename = key?.nextSibling?.name === ':';
+  const comma = object.childAfter(key?.to ?? pos)?.name === 'Property' ? ', ' : '';
+  // The starter script already lists every action.
+  const unused = actions.filter(name => !used.has(name));
+  const options = (unused.length ? unused : actions).map(label => {
+    const option = { label, type: 'property', detail: used.has(label) ? 'already set' : '' };
+    return rename ? option : snippetCompletion(`${label}: \${1:1}${comma}`, option);
+  });
+  return { from, to: key?.to ?? pos, options, filter: !(explicit && rename) };
+}
+
 const complete = ifNotIn(['LineComment', 'BlockComment', 'String', 'TemplateString', 'RegExp'], (context) => {
   const match = context.matchBefore(/\bbot\.\w*$/);
-  if (!match) return null;
+  if (!match) return weightOptions(context.state, context.pos, context.explicit);
   return { from: match.from + 4, options, validFor: /^\w*$/ };
 });
 
@@ -74,6 +104,10 @@ export function editScript(host, key, script, apply, toast) {
       EditorView.contentAttributes.of({ 'aria-label': 'bot script', spellcheck: 'false', autocapitalize: 'off' }),
       tooltips({ tooltipSpace: () => host.getBoundingClientRect() }),
       autocompletion({ override: [complete] }),
+      EditorView.domEventHandlers({ click(event, view) {
+        const { main } = view.state.selection;
+        if (main.empty && event.target.closest('.cm-content') && weightOptions(view.state, main.head, true)) startCompletion(view);
+      } }),
       keymap.of([{ key: 'Tab', run: acceptCompletion }, indentWithTab, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
       EditorState.changeFilter.of((tr) => {
         if (tr.newDoc.length <= 8192) return true;
