@@ -1,10 +1,10 @@
 .version-wheel {
-  position: fixed; right: 12px; top: 50%; transform: translateY(-50%); z-index: 12;
+  position: fixed; right: 24px; top: 50%; transform: translateY(-50%); z-index: 12;
   width: 68px; text-align: right; user-select: none; color: var(--ink-3);
   font-variant-numeric: tabular-nums; text-shadow: 0 1px 5px #000;
 }
 @media (min-width: 761px) {
-  body.has-sel:has(#panel:not(.floating)) > .version-wheel { right: calc(var(--panel-w, 280px) + 12px); }
+  body.has-sel:has(#panel:not(.floating)) > .version-wheel { right: calc(var(--panel-w, 280px) + 24px); }
 }
 body:is(.dash-open, .mag-open, .offline) > .version-wheel { display: none; }
 .version-wheel > span { font-size: 11px; }
@@ -57,7 +57,7 @@ body > .version-wheel .version-track { clip-path: inset(calc(50% - 15px) 0 0); }
 .version-controls button { flex: none; }
 .version-preview .version-controls { background-color: rgb(0 0 0 / 0.88); }
 @media (max-width: 760px) {
-  .version-wheel { right: 8px; width: 60px; }
+  .version-wheel { right: 16px; width: 60px; }
   .version-wheel > span { font-size: 10px; }
   .version-pages, .version-samples:not([hidden]) { padding-inline: 8px 64px; }
   .version-controls { font-size: 11px; }
