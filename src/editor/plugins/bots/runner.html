@@ -18,12 +18,9 @@ function run(script, methods) {
   bot.sleep = (ms) => call('sleep', ms);
   bot.write = (text) => call('write', text);
   bot.stamp = (options) => call('stamp', options);
-  bot.choose = (weights) => {
-    const entries = Object.entries(weights).filter(([name, weight]) => methods.includes(name) && Number.isFinite(weight) && weight > 0);
-    let r = Math.random() * entries.reduce((sum, [, w]) => sum + w, 0);
-    for (const [name, w] of entries) if ((r -= w) < 0) return call(name);
-    throw new Error('Give at least one action a positive weight.');
-  };
+  bot.choose = (weights) => call('choose', Object.fromEntries(
+    Object.entries(weights).filter(([name, weight]) => methods.includes(name) && Number.isFinite(weight) && weight > 0)
+  ));
   onmessage = ({ data }) => {
     Object.assign(bot, data);
     if (waiting) {

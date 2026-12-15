@@ -193,6 +193,72 @@ test('a hot reload uses the new engine and action weights at the object limit', 
   assert.equal(peers.size, 1);
 });
 
+test('behavior choices avoid repetition per bot without changing low-level weights', t => {
+  const a = new BotActions('a'), b = new BotActions('b');
+  t.mock.method(Math, 'random', () => 0.4);
+  const weights = { writeArticle: 1, designLayout: 1, remove: 100, explore: 'oops' };
+  assert.equal(a.choose(weights), 'writeArticle');
+  assert.equal(a.choose(weights), 'designLayout');
+  assert.equal(b.choose(weights), 'writeArticle');
+  assert.equal(a.choose({ designLayout: 1 }), 'designLayout');
+  assert.equal(a.choose({ wander: 1, look: 1 }), 'wander');
+  assert.equal(a.choose({ wander: 1, look: 1 }), 'wander');
+  assert.throws(() => a.choose({ removeSpread: 3, idle: 0, drag: -1 }));
+});
+
+test('writing revisits its own text after a reading pause without touching human edits', async t => {
+  const { send, call, apply, z, ops, sleep } = setup(t);
+  await send('a', 'start');
+  // Fill the two spread slots to exercise the text routine rather than a new article spread.
+  await call('stamp', { x: 1, y: 1 });
+  await call('addSpread');
+  ops.length = 0;
+  let reading;
+  sleep.mock.mockImplementation(async function (ms) {
+    if (!reading && this.focus) {
+      reading = this.focus;
+      assert.ok(ms >= 1200 && ms <= 3200);
+      apply({ t: 'el.update', page: this.pres.page, id: reading, patch: { props: { text: 'human edit' } } });
+    }
+  });
+  assert.ok((await call('writeArticle')).done);
+  assert.ok(reading);
+  assert.equal(z.pages.flatMap(p => p.elements).find(el => el.id === reading).props.text, 'human edit');
+  assert.equal(ops.at(-1).patch.props.text, 'human edit');
+});
+
+test('layout moves its new object, then styles it or its copy on the same page', async t => {
+  const { send, call, ops, z } = setup(t);
+  await send('a', 'start');
+  await call('stamp', { x: 2, y: 3, text: 'leave me here' });
+  ops.length = 0;
+  assert.ok((await call('choose', { designLayout: 1 })).done);
+  const added = ops.filter(op => op.t === 'el.add');
+  assert.ok([1, 2].includes(added.length));
+  const edits = ops.filter(op => op.t === 'el.update');
+  assert.equal(edits.filter(op => op.id === added[0].el.id && op.patch.x != null).length, 20);
+  assert.equal(edits.at(-1).id, added.at(-1).el.id);
+  assert.ok(ops.every(op => op.page === added[0].page));
+  assert.equal(z.pages[2].elements[0].props.text, 'leave me here');
+});
+
+test('a human taking over mid-layout cancels the remaining edits to that object', async t => {
+  const { send, call, sleep, apply, z } = setup(t);
+  await send('a', 'start');
+  let taken;
+  sleep.mock.mockImplementation(async function () {
+    if (!taken && this.focus) {
+      taken = this.focus;
+      apply({ t: 'el.update', page: this.pres.page, id: taken, patch: { x: 7 } });
+    }
+  });
+  assert.ok((await call('designLayout')).done);
+  const objects = z.pages.flatMap(p => p.elements);
+  assert.equal(objects.length, 1);
+  assert.equal(objects[0].id, taken);
+  assert.equal(objects[0].x, 7);
+});
+
 test('automatic bots use only the three supported personalities', () => {
   assert.deepEqual(Object.keys(PERSONALITIES).sort(), ['designer', 'lurker', 'writer']);
 });

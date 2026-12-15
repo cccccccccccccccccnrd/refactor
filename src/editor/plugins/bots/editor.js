@@ -4,7 +4,7 @@ import {
   javascriptLanguage, syntaxHighlighting, HighlightStyle, tags, autocompletion, acceptCompletion, closeBrackets, closeBracketsKeymap,
   ifNotIn, snippetCompletion, syntaxTree, startCompletion, hoverTooltip, linter,
 } from '/vendor/codemirror/codemirror.js';
-import { PERSONALITIES } from './personalities.js';
+import { ACTIONS as actions } from './personalities.js';
 
 const neon = HighlightStyle.define([
   { tag: tags.keyword, color: '#ff61ce' },
@@ -17,7 +17,6 @@ const neon = HighlightStyle.define([
   { tag: tags.comment, color: '#98a3c7', fontStyle: 'italic' },
 ]);
 
-const actions = Object.keys(PERSONALITIES.writer);
 const options = [
   ...[...actions, 'followSomeone'].map((name) => ({
     label: name, type: 'method', detail: '()', apply: `${name}()`,
@@ -30,6 +29,10 @@ const options = [
 ];
 
 const help = {
+  writeArticle: 'Write or revisit text, pause and revise it. Occasionally lay out a full spread.',
+  designLayout: 'Place or revisit an object, move it, sometimes copy it, then style it.',
+  explore: 'Wander around a page and inspect its contents.',
+  socialize: 'Follow a participant and look around their page.',
   wander: 'Move the cursor around an inside page.',
   look: 'Pause over an object without changing it.',
   follow: 'Follow another participant’s cursor.',
@@ -48,7 +51,7 @@ const help = {
   idle: 'Hide the cursor and pause for a few seconds.',
   write: 'Type 1–500 characters into a new text box.',
   sleep: 'Pause for 0–60,000 milliseconds.',
-  choose: 'Pick one action by relative weight. Higher numbers are more likely. Zero skips an action.',
+  choose: 'Pick one action by relative weight. Zero skips it. The last behavior gets a quarter of its weight on the next choice.',
   stamp: 'Point at { x, y } in mm. Add shape or text to place an object. Page defaults to 1.',
   width: 'Page width in millimetres.',
   height: 'Page height in millimetres.',
@@ -163,7 +166,7 @@ function propertyOptions(state, pos, explicit) {
   const used = new Set(props.map(p => keyName(state, p.firstChild)));
   const rename = key?.nextSibling?.name === ':';
   const comma = object.childAfter(key?.to ?? pos)?.name === 'Property' ? ', ' : '';
-  // The starter script already lists every action.
+  // Allow renaming even when all available keys are present.
   const unused = fields.filter(name => !used.has(name));
   const options = (unused.length ? unused : fields).map(label => {
     const option = { label, type: 'property', detail: used.has(label) ? 'already set' : '' };

@@ -1,11 +1,11 @@
 import { FORMATS, newId } from '../../server/store.js';
 
 // Node doesn't propagate the plugin host's reload version to relative imports.
-const { BotActions, MAX_BOTS, PERSONALITIES } = await import('./engine.js' + new URL(import.meta.url).search);
+const { BotActions, MAX_BOTS, ACTIONS } = await import('./engine.js' + new URL(import.meta.url).search);
 
 // Only these high-level actions cross the wire. In particular, never accept an op,
 // an element id, a drag target or a method name chosen from the bot's prototype.
-const actions = new Set(Object.keys(PERSONALITIES.writer));
+const actions = new Set(ACTIONS);
 
 const botName = (client) => (typeof client.name === 'string' && client.name.trim() || 'anon') + ' bot';
 
@@ -93,6 +93,7 @@ class Bot extends BotActions {
   }
 
   async act(name, arg) {
+    if (name === 'choose') name = this.choose(arg);
     // Older tabs can still send retired actions. Skip them without stopping the run.
     if (name === 'remove' || name === 'removeSpread') return this.sleep(150);
     if (name === 'sleep') {
@@ -108,7 +109,7 @@ class Bot extends BotActions {
     }
     if (name === 'write') await this.addText(arg);
     else if (name === 'stamp') await this.stamp(arg);
-    else await this[name]();
+    else await super.act(name);
   }
 
   stop() {

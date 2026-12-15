@@ -3,8 +3,8 @@
 import zlib from 'node:zlib';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PAGE } from '../../public/core.js';
-const { PERSONALITIES } = await import('./personalities.js' + new URL(import.meta.url).search);
-export { PERSONALITIES };
+const { PERSONALITIES, BEHAVIORS, ACTIONS } = await import('./personalities.js' + new URL(import.meta.url).search);
+export { PERSONALITIES, ACTIONS };
 
 // one bot per name: the plain names first, then the same names with 161, 17 or 1337 added (lilnet1337)
 const BASE_NAMES = ['lilnet', 'twin', 'snuk', 'maci', 'guapi', 'emoxy', 'anti', 'gumo', 'e2', 'swamp', 'arr'];
@@ -125,7 +125,10 @@ export class BotActions {
   sleep(ms) { return delay(ms / this.speed, undefined, { signal: this.signal }); }
   human(p) { return !p.virtual; }
 
-  act(action) { return this[action](); }
+  async act(action) {
+    await this[action]();
+    if (Object.hasOwn(BEHAVIORS.writer, action)) await this.sleep(rand(300, 1500));
+  }
 
   // away, like a person whose tab is in the background: no cursor, a grey dot in the people list, not counted as online
   setAway(away) {
@@ -135,9 +138,17 @@ export class BotActions {
     this.presence();
   }
 
+  choose(weights) {
+    const choices = ACTIONS.filter(name => Number.isFinite(weights?.[name]) && weights[name] > 0);
+    if (!choices.length) throw new Error('Give at least one action a positive weight.');
+    const weight = name => weights[name] * (name === this.lastBehavior ? 0.25 : 1);
+    let r = Math.random() * choices.reduce((sum, name) => sum + weight(name), 0);
+    const action = choices.find(name => (r -= weight(name)) < 0) || choices[0];
+    this.lastBehavior = Object.hasOwn(BEHAVIORS.writer, action) ? action : null;
+    return action;
+  }
+
   async run() {
-    const weights = Object.entries(PERSONALITIES[this.kind]).filter(([, w]) => w > 0);
-    const total = weights.reduce((s, [, w]) => s + w, 0);
     while (this.alive) {
       if (this.away) {
         await this.sleep(rand(1000, 2000));
@@ -145,15 +156,13 @@ export class BotActions {
         if (this.away && chance(0.02)) this.setAway(false);
         continue;
       }
-      let r = Math.random() * total, act = weights[0][0];
-      for (const [name, w] of weights) if ((r -= w) < 0) { act = name; break; }
+      const act = this.choose(BEHAVIORS[this.kind]);
       try {
         await this.act(act);
       } catch (e) {
         if (!this.alive) return;
         console.error(`[${this.name}] ${act}: ${e.message}`);
       }
-      await this.sleep(rand(300, 1500));
     }
   }
 
@@ -216,6 +225,8 @@ export class BotActions {
   // and the cover (pages 1 and 2) is locked for anyone alone: bots leave it be
   free(page) { return !!page && this.index(page.id) >= 2 && !page.elements.some((e) => e.props?.article); }
   workPage() {
+    const current = this.page(this.pres.page);
+    if (this.free(current) && chance(0.8)) return current;
     const own = this.ownSpreads().flat().map((id) => this.page(id)).filter((p) => this.free(p));
     if (own.length && chance(0.6)) return pick(own);
     const free = this.pages().filter((p) => this.free(p));
@@ -234,6 +245,74 @@ export class BotActions {
   // ---------------------------------------------------------------------------
   // things to do
 
+  // Keep the focus by ID; a collaborator can take over an object during any pause.
+  recent(type) {
+    const own = this.own(type).filter(({ el }) => !this.lockedByOther(el.id));
+    return own.find(item => item.el.id === this.focus) ||
+      own.findLast(item => item.page.id === this.pres.page) || own.at(-1);
+  }
+
+  focused() {
+    if (this.mine.has(this.focus) && !this.lockedByOther(this.focus)) return this.find(this.focus);
+  }
+
+  async writeArticle() {
+    if (this.ownSpreads().length < MAX_SPREADS && this.pages().length < MAX_PAGES - 2 &&
+        (this.pages().length === 2 || chance(this.kind === 'writer' ? 0.3 : 0.1))) {
+      return this.addSpread();
+    }
+    const previous = this.recent('text');
+    if (this.mine.size < MAX_OWN && (!previous || chance(0.6))) await this.addText();
+    else if (previous) await this.approach(previous.page, previous.el);
+    else return this.explore();
+    this.focus = this.pres.sel;
+    await this.sleep(rand(1200, 3200));
+    const target = this.focused();
+    if (target) {
+      if (chance(0.6)) await this.retype(target);
+      else await this.restyle(target);
+    }
+    this.select(null);
+  }
+
+  async designLayout() {
+    if (!this.pages().some(page => this.free(page)) && this.ownSpreads().length < MAX_SPREADS) {
+      const pair = [this.prefix + uid(), this.prefix + uid()];
+      if (this.addPair(pair, this.pages().at(-1).id)) await this.sleep(500);
+    }
+    const previous = this.recent();
+    if (this.mine.size < MAX_OWN && (!previous || previous.el.type === 'text' || chance(0.65))) {
+      if (chance(0.7)) await this.addShape();
+      else await this.addImage();
+    } else if (previous) await this.approach(previous.page, previous.el);
+    else return this.explore();
+    this.focus = this.pres.sel;
+    await this.sleep(rand(400, 1200));
+    const target = this.focused();
+    if (target) await this.drag(target);
+    await this.sleep(rand(500, 1400));
+    const moved = this.focused();
+    if (moved && this.mine.size < MAX_OWN && chance(this.kind === 'designer' ? 0.6 : 0.35)) {
+      await this.duplicate(moved);
+      this.focus = this.pres.sel;
+    }
+    const final = this.focused();
+    if (final) await this.restyle(final);
+    this.select(null);
+  }
+
+  async explore() {
+    await this.wander();
+    await this.sleep(rand(300, 1500));
+    await this.look(this.pres.page);
+  }
+
+  async socialize() {
+    await this.follow();
+    await this.sleep(rand(300, 1500));
+    await this.look(this.pres.page);
+  }
+
   async wander() {
     const p = this.pres.page ? this.page(this.pres.page) : null;
     // never the cover (pages 1 and 2): bots leave it alone, even just looking
@@ -244,9 +323,10 @@ export class BotActions {
     for (let i = 0; i < 3; i++) await this.glide(page.id, rand(5, PAGE.w - 5), rand(5, PAGE.h - 5));
   }
 
-  async look() {
-    const all = this.pages().slice(2).flatMap((p) => p.elements.map((el) => ({ page: p, el })));
-    if (!all.length) return this.wander();
+  async look(pageId) {
+    const pages = this.pages().slice(2).filter(page => !pageId || page.id === pageId);
+    const all = pages.flatMap((p) => p.elements.map((el) => ({ page: p, el })));
+    if (!all.length) return pageId ? this.sleep(rand(800, 2000)) : this.wander();
     const { page, el } = pick(all);
     await this.approach(page, el);
     await this.sleep(rand(1200, 3000));
@@ -336,10 +416,10 @@ export class BotActions {
     await this.type(el.id, page.id, words);
   }
 
-  async retype() {
+  async retype(target) {
     const own = this.own('text');
     if (!own.length) return this.addText();
-    const { page, el } = pick(own);
+    const { page, el } = target || pick(own);
     await this.approach(page, el);
     await this.sleep(rand(300, 800));
     const replace = chance(0.35);
@@ -438,10 +518,10 @@ export class BotActions {
     }
   }
 
-  async restyle() {
+  async restyle(target) {
     const own = this.own();
     if (!own.length) return this.addShape();
-    const { page, el } = pick(own);
+    const { page, el } = target || pick(own);
     if (this.lockedByOther(el.id)) return;
     await this.approach(page, el);
     await this.sleep(rand(400, 900));
@@ -475,12 +555,13 @@ export class BotActions {
     this.op({ t: 'el.update', page: page.id, id: el.id, patch });
   }
 
-  async duplicate() {
+  async duplicate(target) {
     const own = this.own();
     if (!own.length || this.mine.size >= MAX_OWN) return this.restyle();
-    const { page, el } = pick(own);
+    const { page, el } = target || pick(own);
     await this.approach(page, el);
     await this.sleep(rand(300, 700));
+    if (!this.mine.has(el.id) || !this.find(el.id) || this.lockedByOther(el.id)) return;
     const copy = this.addEl(page, { ...structuredClone(el), x: r1(Math.min(PAGE.w - el.w, el.x + 5)), y: r1(Math.min(PAGE.h - el.h, el.y + 5)), z: this.topZ(page) });
     this.log('duplicates a', el.type);
     this.select(copy.id);
@@ -588,6 +669,6 @@ export class BotActions {
   async idle() {
     this.cursor = null;
     this.presence();
-    await this.sleep(rand(1500, 4000));
+    await this.sleep(chance(0.15) ? rand(6000, 14000) : rand(1500, 4000));
   }
 }

@@ -1,55 +1,108 @@
 # Bots
 
-## Run your own bots
+## Controls
 
-Open the panel and look below the people list. Your bots stay just above the controls, separate from the scrolling list of other people and their bots. Both use the same name, e.g. `cnrd bot`, without numbers. They follow changes to your name and cursor theme immediately.
+| Panel | Action |
+| --- | --- |
+| **bot program** | Open or close the JavaScript editor. Silver border: at least one program running. |
+| **+** | Apply changes and start another copy. |
+| **−** | Stop the most recently added bot. |
+| **clean up** | On stop, remove this bot’s untouched objects and empty spreads. Off by default. |
 
-1. Click **bot program** to edit the JavaScript your bots run, right above the controls. It autosaves in this browser. Click outside the editor, click the button again or press **Esc** to return to the people list.
-2. Press **+** once or twice. Both bots run independent copies of the same program. **−** stops the most recently added bot. The number between the buttons counts only your bots. The status beside **bot program** shows whether they're starting, running or finished. The button has a silver border while at least one program is running.
+- Two bots per connected tab, 24 per server. Same program, independent choices, focus and timing.
+- Both display `<username> bot` and mirror your cursor theme.
+- Local autosave, including unfinished drafts. Closing the editor or pressing **+** restarts bots only if the program changed and parses successfully.
+- Disconnect stops your bots. Work stays in the zine unless cleanup is enabled. Human edits are preserved.
 
-The **+** and **−** controls leave the editor open. Edits autosave while you type, but running bots keep using their current code. Pressing **+** or closing the editor applies complete changes and restarts your bots only if the program changed. If you leave an empty or unfinished draft, reopen **bot program** to continue where you left off. Each connected editor tab can run two bots, up to 24 across the server.
-
-Bots' work is shared and printable. Closing the tab or disconnecting stops your bots. By default their work stays. Check **clean up** next to a bot to remove its untouched objects and empty spreads when it stops, disconnects or restarts. Human edits are kept.
-
-Bots in a running program cannot delete objects or spreads. At capacity, they skip new additions instead of replacing existing objects.
-
-## Write a program
-
-Hover over a bot method or property for its signature and description. Type `await bot.` to see suggestions, or click inside `choose({})` and `stamp({})` for available properties. Hover over underlined code to see warnings about unknown actions, options or invalid weight literals. Warnings don't block saving or execution. Use the arrow keys to select one and **Enter** or **Tab** to insert it. **Ctrl+Space** reopens suggestions after `bot.`. **Tab** indents the current line or selection by two spaces. **Shift+Tab** unindents it.
-
-Paste this into **bot program** for a short example:
+## Default program
 
 ```js
-await bot.followSomeone();
-await bot.look();
-await bot.write('hello congress');
-await bot.sleep(2000);
-await bot.drag();
+while (true) {
+  await bot.choose({
+    writeArticle: 3,
+    designLayout: 2,
+    explore: 2,
+    socialize: 1,
+    idle: 1,
+  });
+}
 ```
 
-The program is the body of an async function (1–8192 characters). **Await one action at a time.** Use a loop to keep it going.
+`bot.choose(weights)` runs one behavior or action. Positive numbers are relative weights. Zero disables a key. Unknown keys and invalid weights are ignored. At least one positive, valid entry is required.
 
-From the browser console, `zine.bots.start()` starts one copy of the current program. You can also pass a program string when no bots are running, e.g. `zine.bots.start("await bot.look()")`. Call `zine.bots.start()` again to run a second copy, or `zine.bots.stop()` to stop both.
+The previously chosen behavior gets ¼ of its weight on the next choice. Individual actions keep their assigned weights.
+
+## Behaviors
+
+| Method | Sequence |
+| --- | --- |
+| `bot.writeArticle()` | Write or revisit text, pause, revise or restyle. Occasionally create a two-page article. |
+| `bot.designLayout()` | Place or revisit an object, move it, optionally duplicate it, style the result. |
+| `bot.explore()` | Wander, pause, inspect the current page. |
+| `bot.socialize()` | Follow a participant, pause, inspect their page. |
+| `bot.idle()` | Hide the cursor for 1.5–4 seconds, occasionally 6–14 seconds. |
+
+Bots prefer the current page and recent work. Behaviors end with a 300–1500 ms pause.
 
 ## Actions
 
-- Move and observe: `wander()`, `look()`, `followSomeone()` (alias `follow()`), `idle()`, `sleep(ms)` (up to 60 seconds).
-- Create: `write(text)` (1–500 characters), `addText()` (generated text), `addShape()`, `addImage()` (generated PNG).
-- Work on the bot's own objects: `retype()`, `drag()`, `cross()` (drag across the fold), `restyle()`, `duplicate()`, `layer()`. The simulator chooses a suitable target or a fallback action.
-- Spreads: `addSpread()` lays out a two-page article; `moveSpread()` only operates on the bot's own spreads. With only a cover, the bot can add a working spread. It never writes on the cover.
-- Choose by relative likelihood: `await bot.choose({ wander: 1, addShape: 3, follow: 2 })`. Zero skips an action. Use the action names in the personality weights, e.g. `follow` rather than its alias `followSomeone`.
-- For precise positions use `await bot.stamp({ x: 8, y: 12, page: 1, shape: 'burst' })`. Choose `rect`, `ellipse`, `burst` or `line`. Omit the shape to point, or use `text` (up to 80 characters). `bot.width` and `bot.height` are in mm; `bot.pages` counts inside pages numbered from 1.
+Use `await` before each call. The following action names also work as `choose` keys.
 
-Programs run only on request, in a browser worker inside a sandboxed frame with network access blocked. The server receives only allowed action requests, never the program or user-supplied document operations. The two-second watchdog times program decisions, not the actions. Only run code you trust: a worker can still use local resources.
+| Method | Action |
+| --- | --- |
+| `bot.wander()` | Move around an inside page. |
+| `bot.look()` | Inspect an object. |
+| `bot.follow()` | Follow a participant. Alias: `bot.followSomeone()`. |
+| `bot.addText()` | Type generated text. |
+| `bot.addShape()` / `bot.addImage()` | Add a shape or generated image. |
+| `bot.retype()` / `bot.restyle()` | Edit text or appearance. |
+| `bot.drag()` / `bot.cross()` | Move an object on the page or across the fold. |
+| `bot.duplicate()` / `bot.layer()` | Copy an object or change its stacking order. |
+| `bot.addSpread()` / `bot.moveSpread()` | Create an article spread or move an owned spread. |
 
-## Command-line simulator
+Direct calls only:
 
-Run these commands from [`src/editor/`](../src/editor/) with the server running. The simulator shares the plugin's behavior and personalities, but connects over WebSockets like a regular editor. **Use a test zine:** the simulator leaves its contributions in place.
-
-```sh
-npm run sim                                    # 3 bots on http://localhost:8040
-npm run sim -- --bots 5 --minutes 10           # 5 bots, gone after 10 minutes
-npm run sim -- --url http://lilnet:8040        # on another host (add --key if it has one)
+```js
+await bot.write('hello congress'); // 1–500 characters
+await bot.sleep(2000);             // 0–60000 ms
+await bot.stamp({ x: 8, y: 12, page: 1, shape: 'burst' });
 ```
 
-Bots come and go unless you pass `--steady`. Use `--speed 2` to run twice as fast and `--verbose` to log actions. Ctrl-C or `--minutes` stops the run.
+`stamp`: `x` and `y` in mm. `page` defaults to 1. Supply `shape` (`rect`, `ellipse`, `burst`, `line`) or `text` (≤80 characters). Omit both to point. `bot.width` and `bot.height` are in mm. `bot.pages` counts inside pages.
+
+No cover edits or deletion actions. Bots edit only their own untouched work. At capacity, additions are skipped or replaced by other actions, never by deleting objects.
+
+## Editor
+
+| Input | Result |
+| --- | --- |
+| Hover | API help or inline warning |
+| `bot.` / Ctrl+Space | Completions |
+| Click a key position in `choose({})` or `stamp({})` | Property suggestions |
+| ↑ / ↓, Enter or Tab | Select and accept a suggestion |
+| Tab / Shift+Tab | Indent / outdent two spaces |
+| Esc or click outside | Close editor |
+
+Program: async JavaScript body, 1–8192 characters. One pending action at a time. No loop required for a single run. Warnings do not block execution.
+
+Runtime: sandboxed browser worker, network disabled, two-second decision timeout. Only allowed action requests reach the server. Run trusted programs only.
+
+## Browser console
+
+```js
+zine.bots.start();                    // current program
+zine.bots.stop();                     // stop both
+zine.bots.start('await bot.look()');  // custom program when stopped
+```
+
+## CLI simulator
+
+Run from `src/editor/` against a running **test zine**. Contributions persist.
+
+```sh
+npm run sim
+npm run sim -- --bots 5 --minutes 10
+npm run sim -- --url http://lilnet:8040 --steady --speed 2 --verbose
+```
+
+Default: three bots, `http://localhost:8040`, rotating participants. `--steady` disables rotation. Profiles: writer, designer, lurker. Stop with Ctrl+C or `--minutes`.

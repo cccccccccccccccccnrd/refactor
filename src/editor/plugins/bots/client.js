@@ -1,9 +1,6 @@
-import { PERSONALITIES } from './personalities.js';
+import { ACTIONS, BEHAVIORS, PERSONALITIES } from './personalities.js';
 
-const methods = Object.keys(PERSONALITIES.writer);
-
-function example(name) {
-  const weights = PERSONALITIES[name];
+function example(weights) {
   if (!weights) return `// try your own actions here
 while (true) {
   await bot.wander();
@@ -32,12 +29,14 @@ function mount(zine, strip, pin) {
   const previous = localStorage.getItem('refactor:bot:selected');
   const name = previous === 'custom' || Object.hasOwn(PERSONALITIES, previous) ? previous : 'writer';
   const key = 'refactor:bot:' + name;
-  let script = localStorage.getItem(key) || example(name);
+  const starterProgram = example(BEHAVIORS[name]);
+  let script = localStorage.getItem(key) || starterProgram;
   // Older autosaved starters can have custom weights. Leave other programs and drafts alone.
   const starter = script.replace(/^\/\/ higher numbers make an action more likely\n/, '').trim();
   if (starter.startsWith('while (true) {\n  await bot.choose({\n') && starter.endsWith('\n  });\n}') &&
       starter.split('\n').slice(2, -2).every(line => /^\s*\w+:\s*\d+(?:\.\d+)?,?$/.test(line))) {
     script = script.replace(/^[ \t]*remove(?:Spread)?: .*\n/gm, '');
+    if (name !== 'custom' && script.trim().endsWith(example(PERSONALITIES[name]))) script = starterProgram;
   }
   const edit = h('button.hold-pressed', { 'aria-expanded': 'false', onclick: toggleEditor }, 'bot program');
   const status = h('span.bot-status', { role: 'status' });
@@ -165,7 +164,7 @@ function mount(zine, strip, pin) {
     };
     frame.onload = () => {
       if (!bots.has(bot.run)) return;
-      frame.contentWindow.postMessage({ script, methods }, '*', [port2]);
+      frame.contentWindow.postMessage({ script, methods: ACTIONS }, '*', [port2]);
       resume(bot);
     };
     document.body.append(frame);
