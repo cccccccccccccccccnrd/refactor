@@ -55,7 +55,7 @@ addEventListener('message', (event) => {
   }
   worker.onerror = (e) => {
     e.preventDefault();
-    fail(e.message.slice(0, 200) || 'Bot script failed.');
+    fail(e.message.slice(0, 200) || 'Bot program failed.');
   };
   worker.onmessage = ({ data }) => {
     if (!pending || typeof data !== 'string' || data.length > 4096) return fail('Return one small action at a time.');

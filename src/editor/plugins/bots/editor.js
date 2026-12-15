@@ -101,7 +101,7 @@ export function editScript(host, key, script, apply, toast) {
       lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), javascriptLanguage,
       EditorView.theme({}, { dark: true }), syntaxHighlighting(neon), bracketMatching(), closeBrackets(), indentOnInput(), EditorView.lineWrapping,
       EditorState.tabSize.of(2), indentUnit.of('  '),
-      EditorView.contentAttributes.of({ 'aria-label': 'bot script', spellcheck: 'false', autocapitalize: 'off' }),
+      EditorView.contentAttributes.of({ 'aria-label': 'bot program', spellcheck: 'false', autocapitalize: 'off' }),
       tooltips({ tooltipSpace: () => host.getBoundingClientRect() }),
       autocompletion({ override: [complete] }),
       EditorView.domEventHandlers({ click(event, view) {

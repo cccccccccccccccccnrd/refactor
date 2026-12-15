@@ -13,7 +13,7 @@ const $ = (s) => root.querySelector(s);
 const P = {
   get zine() { return ctx.zine(); },
   get peers() { return ctx.peers(); },
-  pinned: new Set(), server: null,
+  pinned: new Map(), server: null,
 };
 const myName = () => localStorage.getItem('name') || 'someone';
 
@@ -117,13 +117,19 @@ function renderPeople() {
       h('span.p-where', where),
     );
     emit(ctx.reg, 'person', el.querySelector('.p-badges'), p, () => refresh('people'));
-    (P.pinned.has(id) ? pinned : rows).push(el);
+    const pin = P.pinned.get(id);
+    if (!pin) return rows.push(el);
+    morphChildren(pin.firstChild, [el]);
+    pinned.push(pin);
   };
   row(myName(), true, ctx.self());
   const others = [...P.peers.entries()].sort((a, b) => String(a[1].name).localeCompare(String(b[1].name)));
   for (const [id, p] of others) row(p.name || 'anon', false, p, id);
   morph('#people', rows);
-  morph('#pinned-people', pinned);
+  const group = $('#pinned-people');
+  if (group.children.length !== pinned.length || pinned.some((node, i) => node !== group.children[i])) {
+    group.replaceChildren(...pinned);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -220,8 +226,8 @@ function build() {
     ),
   );
   document.body.append(root);
-  emit(ctx.reg, 'panel', $('.p-main'), $('#people-controls'), (id) => {
-    P.pinned.add(id);
+  emit(ctx.reg, 'panel', $('.p-main'), $('#people-controls'), (id, control) => {
+    P.pinned.set(id, h('div.p-pin', h('div'), control));
     refresh('people');
   });
   // blend in one after the other, like a tracklist

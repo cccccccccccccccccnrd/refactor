@@ -118,7 +118,6 @@ export class BotActions {
     this.cursor = null; // {x, y, page}
     this.pres = { page: null, sel: null, editing: null };
     this.alive = true;
-    this.leaving = false;
   }
 
   log() {}
@@ -138,7 +137,7 @@ export class BotActions {
   async run() {
     const weights = Object.entries(PERSONALITIES[this.kind]).filter(([, w]) => w > 0);
     const total = weights.reduce((s, [, w]) => s + w, 0);
-    while (this.alive && !this.leaving) {
+    while (this.alive) {
       if (this.away) {
         await this.sleep(rand(1000, 2000));
         // now and then an away bot comes back (the overall mix of active and away is kept in the main loop)
@@ -317,7 +316,7 @@ export class BotActions {
   }
 
   async addText(message) {
-    if (this.mine.size >= MAX_OWN) return this.remove();
+    if (this.mine.size >= MAX_OWN) return this.look();
     const page = this.workPage();
     if (!page) return this.wander(); // only the cover so far: nothing a bot may touch
     const big = chance(0.2);
@@ -352,7 +351,7 @@ export class BotActions {
   }
 
   async addShape() {
-    if (this.mine.size >= MAX_OWN) return this.remove();
+    if (this.mine.size >= MAX_OWN) return this.look();
     const page = this.workPage();
     if (!page) return this.wander(); // only the cover so far: nothing a bot may touch
     const shape = pick(SHAPES);
@@ -367,7 +366,7 @@ export class BotActions {
   }
 
   async addImage() {
-    if (this.mine.size >= MAX_OWN) return this.remove();
+    if (this.mine.size >= MAX_OWN) return this.look();
     const page = this.workPage();
     if (!page) return this.wander(); // only the cover so far: nothing a bot may touch
     const pic = picture();
@@ -499,19 +498,6 @@ export class BotActions {
     this.op({ t: 'el.update', page: page.id, id: el.id, patch: { z } });
   }
 
-  async remove() {
-    const own = this.own();
-    if (!own.length) return this.wander();
-    const { page, el } = pick(own);
-    if (this.lockedByOther(el.id)) return;
-    await this.approach(page, el);
-    await this.sleep(rand(500, 1200));
-    this.log('deletes a', el.type);
-    this.op({ t: 'el.remove', page: page.id, id: el.id });
-    this.mine.delete(el.id);
-    this.select(null);
-  }
-
   // add a spread (two pages) after some spread and lay it out: a headline, a shape, maybe a picture
   async addSpread() {
     if (this.ownSpreads().length >= MAX_SPREADS || this.pages().length >= MAX_PAGES - 2) {
@@ -596,26 +582,6 @@ export class BotActions {
     for (const [id, index] of moves) this.op({ t: 'page.move', id, index: Math.min(index, this.pages().length - 1) });
     this.log('moves its spread', from < to ? 'down' : 'up');
     await this.sleep(400);
-  }
-
-  // delete one of my spreads, but only while nothing but bot elements is on it
-  async removeSpread() {
-    // a finished article stays a while: only spreads at the limit, and only the oldest, get deleted
-    if (this.ownSpreads().length < MAX_SPREADS) return this.look();
-    const own = this.ownSpreads().filter((pair) => this.canRemovePair(pair)).slice(0, 1);
-    if (!own.length) return this.look();
-    const pair = pick(own);
-    this.goTo(pair[0]);
-    await this.glide(pair[0], PAGE.w - 6, 4, rand(400, 800));
-    await this.sleep(rand(600, 1200));
-    if (!this.canRemovePair(pair)) return;
-    for (const id of pair) {
-      for (const el of this.page(id)?.elements || []) this.mine.delete(el.id);
-      this.op({ t: 'page.remove', id });
-    }
-    this.spreads = this.spreads.filter((p) => p !== pair);
-    this.log('deletes its spread');
-    if (this.pages()[2]) this.goTo(this.pages()[2].id);
   }
 
   async idle() {

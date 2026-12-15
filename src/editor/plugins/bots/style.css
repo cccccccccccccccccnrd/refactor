@@ -1,12 +1,13 @@
 .bot-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-inline: -6px; }
-.bot-bar button[aria-expanded="true"] { position: relative; }
-.bot-bar button[aria-expanded="true"]::after {
+.bot-bar > button { position: relative; padding-inline: 9px; }
+.bot-bar button.running::after {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none;
   background: conic-gradient(from var(--p-glint), var(--silver-stops));
   mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
   mask-composite: exclude;
   animation: var(--silver-glint);
 }
+.bot-cleanup { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 11px; }
 .bot-status { margin-left: 4px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 .bot-count { margin-left: auto; align-items: center; }
 .bot-count output { min-width: 1.5em; text-align: center; font-variant-numeric: tabular-nums; }

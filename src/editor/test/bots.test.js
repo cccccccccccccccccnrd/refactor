@@ -32,7 +32,7 @@ function setup(t) {
   async function send(id, action, name, arg, run = 1) {
     let response;
     const client = { id, admin: id !== 'remote', name: 'cnrd', reply: (r) => { response = r; } };
-    await hooks.message(z.id, { action, name, arg, run }, client);
+    await hooks.message(z.id, { action, name, arg, run, cleanup: action === 'cleanup' ? arg : undefined }, client);
     if (response) assert.equal(response.run, run);
     return response;
   }
@@ -58,11 +58,12 @@ test('each connection controls its own two bots, even with matching names and ru
   assert.equal(peers.size, 4);
   assert.ok((await send('remote', 'call', 'write', 'first')).done);
   assert.ok((await send('remote', 'call', 'write', 'second', 2)).done);
+  const before = structuredClone(z.pages);
   await send('remote', 'stop');
-  assert.deepEqual(z.pages.flatMap((p) => p.elements.map((el) => el.props.text)), ['second']);
+  assert.deepEqual(z.pages, before);
   disconnect('remote');
   assert.equal(peers.size, 2);
-  assert.equal(z.pages.length, 2);
+  assert.deepEqual(z.pages, before);
   unload();
   assert.equal(peers.size, 0);
 });
@@ -85,6 +86,7 @@ test('a human edit keeps a shared spread after its creator has left', async (t) 
   const { z, send, apply, disconnect } = setup(t);
   for (const owner of ['a', 'b']) {
     await send(owner, 'start');
+    await send(owner, 'cleanup', null, true);
     await send(owner, 'call', 'stamp', { x: 5, y: 5, text: owner });
   }
   disconnect('a');
@@ -93,6 +95,33 @@ test('a human edit keeps a shared spread after its creator has left', async (t) 
   disconnect('b');
   assert.equal(z.pages.length, 4);
   assert.equal(z.pages[2].elements[0].props.text, 'keep');
+});
+
+test('cleanup is per run, owner-only and reversible', async (t) => {
+  const { z, send, disconnect } = setup(t);
+  for (const run of [1, 2]) {
+    await send('a', 'start', null, null, run);
+    await send('a', 'call', 'stamp', { x: 1, y: 1, text: String(run) }, run);
+    await send('a', 'cleanup', null, true, run);
+  }
+  await send('a', 'cleanup', null, false, 2);
+  await send('b', 'cleanup', null, true, 2);
+  disconnect('a');
+  assert.equal(z.pages.length, 4);
+  assert.deepEqual(z.pages[2].elements.map(el => el.props.text), ['2']);
+});
+
+test('opt-in cleanup removes empty pairs after the last sharing bot stops', async (t) => {
+  const { z, send } = setup(t);
+  for (const owner of ['a', 'b']) {
+    await send(owner, 'start');
+    await send(owner, 'cleanup', null, true);
+    await send(owner, 'call', 'stamp', { x: 1, y: 1, text: owner });
+  }
+  await send('a', 'stop');
+  assert.equal(z.pages.length, 4);
+  await send('b', 'stop');
+  assert.equal(z.pages.length, 2);
 });
 
 test('the shared name pool remains bounded and releases slots on disconnect', async (t) => {
@@ -105,7 +134,7 @@ test('the shared name pool remains bounded and releases slots on disconnect', as
   unload();
 });
 
-test('glide, live typing, dragging and cleanup use normal document operations', async (t) => {
+test('glide, live typing and dragging preserve work on unload', async (t) => {
   const { z, send, call, moves, ops, apply, unload } = setup(t);
   await send('a', 'start');
   assert.ok((await call('write', 'hello')).done);
@@ -121,19 +150,28 @@ test('glide, live typing, dragging and cleanup use normal document operations', 
   apply({ t: 'el.update', page: page.id, id: el.id, patch: { props: { text: 'keep' } } });
   assert.ok((await call('addImage')).done);
   assert.ok((await call('addShape')).done);
+  const before = structuredClone(z.pages);
   unload();
-  assert.equal(z.pages.length, 4);
-  assert.deepEqual(z.pages.flatMap((p) => p.elements.map((e) => e.props.text)), ['keep']);
+  assert.deepEqual(z.pages, before);
+  assert.equal(el.props.text, 'keep');
 });
 
 test('actions are allowlisted, bounded and do not accept raw targets', async (t) => {
   const { z, send, call, peers } = setup(t);
   await send('a', 'start');
   for (let x = 0; x < 10; x++) assert.ok((await call('stamp', { x, y: 1, shape: 'burst' })).done);
-  assert.equal(z.pages[2].elements.length, 8);
+  assert.deepEqual(z.pages[2].elements.map(el => el.x), [0, 1, 2, 3, 4, 5, 6, 7]);
+  for (const name of ['addShape', 'addText', 'addImage', 'addShape']) assert.ok((await call(name)).done);
+  const before = structuredClone(z.pages);
+  assert.equal(before.flatMap(p => p.elements).length, 10);
   assert.ok((await call('op', { t: 'page.remove', id: z.pages[0].id })).error);
   assert.equal(peers.size, 0);
-  assert.equal(z.pages.length, 2);
+  assert.deepEqual(z.pages, before);
+  for (const name of ['remove', 'removeSpread']) {
+    await send('a', 'start');
+    assert.match((await call(name)).error, /Unknown bot action/);
+    assert.deepEqual(z.pages, before);
+  }
   await send('a', 'start');
   assert.ok((await call('write', 'x'.repeat(501))).error);
 });
@@ -142,7 +180,7 @@ test('automatic bots use only the three supported personalities', () => {
   assert.deepEqual(Object.keys(PERSONALITIES).sort(), ['designer', 'lurker', 'writer']);
 });
 
-test('article spreads are removed in pairs unless a person contributed', async (t) => {
+test('article spreads and human contributions stay by default', async (t) => {
   const { z, send, call, apply, unload } = setup(t);
   await send('a', 'start');
   assert.ok((await call('addSpread')).done);
@@ -151,14 +189,12 @@ test('article spreads are removed in pairs unless a person contributed', async (
   apply({ t: 'el.add', page: page.id, el: { id: 'human', type: 'text', props: { text: 'mine' } } });
   assert.ok((await call('addSpread')).done);
   assert.equal(z.pages.length, 6);
-  assert.ok((await call('removeSpread')).done);
-  assert.equal(z.pages.length, 4);
+  const before = structuredClone(z.pages);
   unload();
-  assert.equal(z.pages.length, 4);
-  assert.deepEqual(z.pages.flatMap((p) => p.elements.map((e) => e.id)), ['human']);
+  assert.deepEqual(z.pages, before);
 });
 
-test('disconnect cancels in-flight actions, cleans up and cannot affect a replacement', async (t) => {
+test('disconnect cancels in-flight actions without erasing partially typed work', async (t) => {
   const { send, call, z, sleep, disconnect, peers, unload } = setup(t);
   await send('a', 'start');
   let resume;
@@ -170,11 +206,12 @@ test('disconnect cancels in-flight actions, cleans up and cannot affect a replac
   await new Promise(setImmediate);
   assert.ok(resume);
   assert.equal(await call('addShape'), undefined);
+  const before = structuredClone(z.pages);
   disconnect('a');
   assert.ok((await send('b', 'start')).started);
   resume();
   await pending;
-  assert.equal(z.pages.length, 2);
+  assert.deepEqual(z.pages, before);
   assert.equal(peers.size, 1);
   unload();
 });

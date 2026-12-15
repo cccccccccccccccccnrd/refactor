@@ -121,6 +121,8 @@ body.no-motion #dash *, body.no-motion #dash { transition-duration: 0s !importan
 .p-strip { flex: none; margin: 0 -18px; padding: 12px 18px; border-top: 1px solid var(--line); }
 .p-strip:empty { display: none; }
 #pinned-people { padding-block: 6px; }
+.p-pin { display: flex; align-items: center; gap: 12px; }
+.p-pin > :first-child { flex: 1; min-width: 0; }
 
 /* Extend the hover area into the card padding without shifting names or clipping the glow. */
 .p-person, .p-act { border: 1px solid transparent; border-radius: 10px; }

@@ -33,7 +33,7 @@ function mount(zine, strip, pin) {
   const name = previous === 'custom' || Object.hasOwn(PERSONALITIES, previous) ? previous : 'writer';
   const key = 'refactor:bot:' + name;
   let script = localStorage.getItem(key) || example(name);
-  const edit = h('button', { 'aria-expanded': 'false', onclick: toggleEditor }, 'bot script');
+  const edit = h('button', { 'aria-expanded': 'false', onclick: toggleEditor }, 'bot program');
   const status = h('span.bot-status', { role: 'status' });
   const fewer = h('button', { 'aria-label': 'one bot fewer', title: 'one bot fewer', onclick: () => stop([...bots.values()].at(-1)) }, '−');
   const count = h('output', { 'aria-label': 'your bots' });
@@ -44,6 +44,7 @@ function mount(zine, strip, pin) {
 
   function update(error) {
     const states = [...bots.values()].map((bot) => bot.state);
+    edit.classList.toggle('running', states.includes('running'));
     let label = 'idle';
     if (!connected) label = 'offline';
     else if (states.includes('starting')) label = 'starting';
@@ -56,10 +57,10 @@ function mount(zine, strip, pin) {
     more.disabled = !connected || bots.size >= 2;
   }
   function change(text) {
-    const n = bots.size;
+    const previous = [...bots.values()];
     for (const bot of bots.values()) stop(bot);
     script = text;
-    for (let i = 0; i < n; i++) add();
+    for (const bot of previous) add(bot.cleanup);
     update();
   }
 
@@ -94,16 +95,16 @@ function mount(zine, strip, pin) {
       };
     } catch (e) {
       closeEditor();
-      zine.toast(`Could not open script editor: ${e.message}`);
+      zine.toast(`Could not open bot program: ${e.message}`);
     }
   }
   zine.on('panelClose', closeEditor);
 
-  function add() {
+  function add(cleanup = false) {
     if (!connected || bots.size >= 2) return;
     const run = ++nextRun;
-    if (!zine.send('bots', { action: 'start', run })) return zine.toast('Disconnected');
-    const bot = { run, state: 'starting' };
+    if (!zine.send('bots', { action: 'start', run, cleanup })) return zine.toast('Disconnected');
+    const bot = { run, cleanup, state: 'starting' };
     bots.set(run, bot);
     bot.timer = setTimeout(() => stop(bot, 'Could not start bot.'), 5000);
     update();
@@ -161,7 +162,7 @@ function mount(zine, strip, pin) {
       if (bots.size >= 2) throw new Error('You can run up to two bots.');
       if (typeof text !== 'string' || !text.trim() || text.length > 8192) throw new Error('Expected 1–8192 characters of JavaScript.');
       if (text !== script) {
-        if (bots.size) throw new Error('Both bots must use the same script.');
+        if (bots.size) throw new Error('Both bots must use the same program.');
         script = text;
       }
       add();
@@ -173,7 +174,14 @@ function mount(zine, strip, pin) {
     if (!bot) return;
     if (msg.error) return stop(bot, msg.error, false);
     if (msg.started && !bot.frame) {
-      pin(msg.peerId);
+      const checkbox = h('input', {
+        type: 'checkbox', checked: bot.cleanup, 'aria-label': 'clean up after ' + msg.name,
+        onchange() {
+          if (zine.send('bots', { action: 'cleanup', run: bot.run, cleanup: checkbox.checked })) bot.cleanup = checkbox.checked;
+          else checkbox.checked = bot.cleanup;
+        },
+      });
+      pin(msg.peerId, h('label.bot-cleanup', { title: 'Remove untouched work when this bot stops' }, checkbox, 'clean up'));
       run(bot);
     }
     if (msg.done && bot.port) resume(bot);

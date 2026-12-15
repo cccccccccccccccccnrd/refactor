@@ -10,16 +10,12 @@
 //   npm run sim -- --steady                    nobody comes or goes (default: bots now and then
 //                                              leave and others arrive)
 //   npm run sim -- --verbose                   print what every bot does
-//   npm run sim -- --clean                     only remove leftovers of earlier runs
 //
 // Every bot has a personality (writer, designer, lurker) that decides what it likes to do:
 // write and retype text with typos, place shapes and dithered pictures, restyle, duplicate, layer,
 // drag things across the fold, add spreads and fill them, move its spreads around, follow people.
 //
-// Bots look at, point at, select and follow anything and anyone, but they only change or delete
-// what bots made (elements marked by: "bot …", pages with ids starting "bot-"), and they remove
-// their own things when they leave. A bot page is only removed while it holds nothing but bot
-// elements, so a page a human has worked on stays.
+// Bot contributions stay in the zine after the run.
 
 import { BotActions, freeName, isBotName, MAX_BOTS } from '../plugins/bots/engine.js';
 import { createRequire } from 'node:module';
@@ -43,18 +39,15 @@ const MINUTES = Number(opt('minutes', 0)) || 0;
 const SPEED = Math.max(0.25, Math.min(8, Number(opt('speed', 1)) || 1));
 const STEADY = opt('steady', false) === true;
 const VERBOSE = opt('verbose', false) === true;
-const CLEAN_ONLY = opt('clean', false) === true;
+if (args.includes('--clean')) {
+  console.error('The simulator no longer deletes objects or spreads.');
+  process.exit(1);
+}
 
-const BOT_PREFIX = 'bot '; // older runs named bots "bot …"; kept to clean up after them
-const BOT_EL = 'bot-'; // ids of what bots make start with this, so they can clean up without touching anyone else's
-const PAGE_PREFIX = 'bot-';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms / SPEED));
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
 const chance = (p) => Math.random() < p;
-const isBotEl = (el) => el.id.startsWith(BOT_EL) || (typeof el.by === 'string' && el.by.startsWith(BOT_PREFIX));
-
-const isBotPage = (p) => p.id.startsWith(PAGE_PREFIX);
 const withKey = (u) => (KEY ? `${u}${u.includes('?') ? '&' : '?'}key=${encodeURIComponent(KEY)}` : u);
 
 async function zineId() {
@@ -68,7 +61,7 @@ async function zineId() {
 
 class Bot extends BotActions {
   constructor(name, zid) {
-    super(name, BOT_EL, SPEED);
+    super(name, 'bot-', SPEED);
     this.zid = zid;
     this.zine = null;
     this.peers = new Map(); // id -> presence, for following people
@@ -100,59 +93,15 @@ class Bot extends BotActions {
 
   send(msg) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(msg)); }
   op(op) {
-    if (this.leaving && op.t !== 'el.remove' && op.t !== 'page.remove') return; // nothing new once on its way out
+    if (!this.alive) return;
     this.send({ t: 'op', op });
   }
   presence() { this.send({ t: 'presence', p: { name: this.name, color: '#888888', ...this.pres, cursor: this.away ? null : this.cursor, cur: this.cur || null } }); }
 
   human(p) { return !p.virtual && !isBotName(p.name); }
-  canRemovePair(pair) {
-    return this.canChangePair(pair) && pair.every((id) => this.page(id).elements.every(isBotEl));
-  }
-
-  // remove what this bot made (its spreads only while they hold nothing but bot elements), then leave
-  async leave() {
-    this.leaving = true;
-    await sleep(400); // let an op already in flight come back, so it is cleaned up too
-    for (const { page, el } of this.own()) this.op({ t: 'el.remove', page: page.id, id: el.id });
-    await sleep(300);
-    for (const pair of this.spreads) {
-      if (pair.every((id) => !this.page(id) || this.page(id).elements.every(isBotEl))) {
-        for (const id of pair) if (this.page(id)) this.op({ t: 'page.remove', id });
-      }
-    }
-    this.mine.clear();
-    this.spreads = [];
-    await sleep(300);
-    this.alive = false;
-    this.ws.close();
-  }
-}
-
-// ---------------------------------------------------------------------------
-
-async function cleanLeftovers(zid) {
-  const b = new Bot('cleaner', zid);
-  await b.connect();
-  // leftovers on the cover too: the cleanup counts as a drag there (the cover is otherwise locked for anyone alone)
-  b.send({ t: 'presence', p: { name: 'cleaner', drag: true } });
-  let els = 0, pages = 0;
-  for (const p of b.zine.pages) for (const el of p.elements) if (isBotEl(el)) { b.op({ t: 'el.remove', page: p.id, id: el.id }); els++; }
-  await sleep(400);
-  // bot pages go in pairs, and only while nothing but bot elements is left on them
-  for (const p of [...b.zine.pages]) {
-    if (isBotPage(p) && p.elements.every(isBotEl) && b.zine.pages.length > 2) { b.op({ t: 'page.remove', id: p.id }); pages++; }
-  }
-  await sleep(400);
-  b.ws.close();
-  return { els, pages };
 }
 
 const zid = await zineId();
-const left = await cleanLeftovers(zid);
-if (left.els || left.pages) console.log(`removed leftovers of an earlier run: ${left.els} element${left.els === 1 ? '' : 's'}, ${left.pages} page${left.pages === 1 ? '' : 's'}`);
-if (CLEAN_ONLY) process.exit(0);
-
 const bots = new Set();
 const used = new Set();
 // cursor themes already on the server: most bots pick one, so different cursors show up
@@ -170,9 +119,10 @@ async function arrive() {
   b.run();
   return b;
 }
-async function depart(b) {
+function depart(b) {
   bots.delete(b);
-  await b.leave();
+  b.alive = false;
+  b.ws.close();
   used.delete(b.name);
 }
 
@@ -188,7 +138,7 @@ for (let i = 0; i < Math.min(BOTS, MAX_BOTS); i++) {
 (async function awayMix() {
   while (true) {
     await sleep(rand(20_000, 40_000));
-    const all = [...bots].filter((b) => !b.leaving);
+    const all = [...bots];
     const away = all.filter((b) => b.away);
     const want = Math.round(all.length * AWAY_SHARE);
     if (away.length < want) pick(all.filter((b) => !b.away))?.setAway(true);
@@ -207,7 +157,7 @@ if (!STEADY) {
       if (leaving || !bots.size) continue;
       const b = pick([...bots]);
       console.log(`${b.name} leaves`);
-      await depart(b);
+      depart(b);
       await sleep(rand(3000, 12000));
       if (leaving) break;
       const n = await arrive();
@@ -216,11 +166,10 @@ if (!STEADY) {
   })();
 }
 
-async function stop() {
+function stop() {
   if (leaving) return;
   leaving = true;
-  console.log('\nbots leaving, cleaning up their elements and spreads…');
-  await Promise.all([...bots].map((b) => depart(b)));
+  for (const b of bots) depart(b);
   process.exit(0);
 }
 process.on('SIGINT', stop);

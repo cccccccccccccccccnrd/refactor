@@ -40,24 +40,19 @@ class Bot extends BotActions {
       return this.createdPages.get(id) === page && page.elements.every((el) => this.owns(page, el));
     });
   }
-  canRemovePair(pair) { return this.canChangePair(pair); }
 
   op(op) {
     this.signal.throwIfAborted();
+    if (op.t === 'el.remove' || op.t === 'page.remove') throw new Error('Bots cannot delete content.');
     const apply = () => this.api.apply(this.zine.id, op);
     if (op.t === 'page.add') {
       apply();
       this.createdPages.set(op.id, this.page(op.id));
       return;
     }
-    if (op.t === 'page.move' || op.t === 'page.remove') {
+    if (op.t === 'page.move') {
       const page = this.page(op.id);
       if (!page || this.index(op.id) < 2 || this.createdPages.get(op.id) !== page) return;
-      if (op.t === 'page.remove') {
-        if (!page.elements.every((el) => this.owns(page, el))) return;
-        for (const el of page.elements) this.release(el.id);
-        this.createdPages.delete(op.id);
-      }
       apply();
       return;
     }
@@ -72,8 +67,7 @@ class Bot extends BotActions {
     if (!el || !this.owns(page, el)) return this.release(op.id);
     if (op.t === 'el.transfer' && this.index(op.to) < 2) return;
     apply();
-    if (op.t === 'el.remove') this.release(el.id);
-    else this.created.set(el.id, { el, page: op.to ? this.page(op.to) : page, mt: el.mt });
+    this.created.set(el.id, { el, page: op.to ? this.page(op.to) : page, mt: el.mt });
   }
 
   async stamp(value) {
@@ -90,10 +84,7 @@ class Bot extends BotActions {
     this.goTo(page.id);
     await this.glide(page.id, x, y);
     if (shape === undefined && text === undefined) return;
-    if (this.mine.size >= 8) {
-      const first = this.own()[0];
-      if (first) this.op({ t: 'el.remove', page: first.page.id, id: first.el.id });
-    }
+    if (this.mine.size >= 8) return;
     const props = shape ? { shape, fill: '#000000' } : { text, size: 7 };
     this.addEl(page, { type: shape ? 'shape' : 'text', x, y, w: shape ? 8 : 32, h: shape ? 8 : 16, props });
   }
@@ -119,6 +110,7 @@ class Bot extends BotActions {
     this.alive = false;
     this.controller.abort();
     this.peer.leave();
+    if (!this.cleanup) return;
     for (const { page, el } of this.created.values()) {
       if (this.index(page.id) >= 2 && this.page(page.id) === page && page.elements.includes(el) && this.owns(page, el)) {
         this.api.apply(this.zine.id, { t: 'el.remove', page: page.id, id: el.id });
@@ -136,6 +128,7 @@ export default function (api) {
     for (const bot of bots) {
       active.delete(bot);
       bot.stop();
+      if (!bot.cleanup) continue;
       for (const pair of bot.ownSpreads()) {
         const pages = pair.map((id) => bot.createdPages.get(id));
         if (pages.every(Boolean)) pending.add({ zine: bot.zine, pages });
@@ -174,10 +167,15 @@ export default function (api) {
       if (!name) return reply({ error: `All ${MAX_BOTS} bot slots are in use.` });
       const runner = new Bot(api, zineId, name, client);
       runner.runId = run;
+      runner.cleanup = msg.cleanup === true;
       active.add(runner);
       return reply({ started: true, name, peerId: runner.me });
     }
     if (!bot) return;
+    if (msg.action === 'cleanup') {
+      bot.cleanup = msg.cleanup === true;
+      return;
+    }
     if (msg.action === 'stop') return stop([bot]);
     if (msg.action !== 'call' || bot.busy) return;
     bot.busy = true;
