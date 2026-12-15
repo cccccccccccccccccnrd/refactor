@@ -45,7 +45,7 @@ let finishMorph;
 function morph(m, opening) {
   const stage = document.querySelector('#stage');
   const animations = [];
-  const timing = { duration: 480, easing: 'cubic-bezier(.42,0,.2,1)', direction: opening ? 'normal' : 'reverse', fill: 'both' };
+  const timing = { duration: 420, direction: opening ? 'normal' : 'reverse', fill: 'both' };
   const animate = (node, frames) => animations.push(node.animate(frames, timing));
   const done = () => {
     finishMorph = null;
@@ -62,24 +62,20 @@ function morph(m, opening) {
   };
   if (!m.paper || !m.root.classList.contains('in') || matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
 
-  if (!opening) stage.classList.add('morphing');
+  stage.classList.add('morphing');
   for (const side of [-1, 1]) {
     const sheet = m.paper(side);
     if (!sheet) continue;
-    const { slot, spine, edge } = sheet;
-    const rect = slot.getBoundingClientRect();
-    const x = spine[0] - (side < 0 ? rect.right : rect.left);
-    const y = spine[1] - (rect.top + rect.height / 2);
-    const scale = Math.abs(edge[0] - spine[0]) / rect.width;
-    const fold = (t, angle) => ({
-      zIndex: 6,
-      transformOrigin: side < 0 ? 'right center' : 'left center',
-      transform: `translate(${x * t}px, ${y * t}px) perspective(1200px) rotateY(${side * angle}deg) rotateX(${-12 * t}deg) scaleX(${1 + (scale - 1) * t})`,
-    });
-    animate(slot, [fold(0, 0), fold(.55, 24), fold(1, 0)]);
+    const { slot, transform } = sheet;
+    animate(slot, [
+      { transform: 'none', easing: 'cubic-bezier(.22,.72,.24,1)' },
+      { transform, offset: .78 },
+      { transform },
+    ]);
   }
-  animate(stage, [{ opacity: 1 }, { opacity: 1, offset: .48 }, { opacity: 0 }]);
-  animate(m.root, [{ opacity: 0 }, { opacity: 0, offset: .4 }, { opacity: 1 }]);
+  // Keep the text solid until both surfaces coincide.
+  animate(stage, [{ opacity: 1 }, { opacity: 1, offset: .8 }, { opacity: 0 }]);
+  animate(m.root, [{ opacity: 0 }, { opacity: 0, offset: .7 }, { opacity: 1 }]);
   finishMorph = done;
   animations.at(-1).onfinish = done;
 }
@@ -103,8 +99,10 @@ export function openMag({ pxPerMm = 96 / 25.4, pageId, live, onClose }) {
     root.querySelector('.mag-error').textContent = "couldn't bind the zine: " + e.message;
   }
   // The first render establishes the projected spine and the actual page bounds.
-  requestAnimationFrame(() => {
-    if (!M || M.root !== root) return;
+  const deadline = performance.now() + 650;
+  requestAnimationFrame(function reveal(now) {
+    if (M?.root !== root) return;
+    if (M.ready && !M.ready() && now < deadline) return requestAnimationFrame(reveal);
     root.classList.add('in');
     morph(M, true);
   });
@@ -783,6 +781,7 @@ function build(m, startSpread = 0) {
     if (at.z > 1) return null;
     return [((at.x + 1) / 2) * canvas.clientWidth, ((1 - at.y) / 2) * canvas.clientHeight];
   }
+  m.ready = () => [spread * 2, spread * 2 + 1].every(b => b < 1 || b > n || showing[b] !== undefined);
   m.paper = side => {
     // Exit always returns to the editor spread we left, even after turning pages.
     const original = spreadForPage(m.live.ids(), m.pageId);
@@ -791,9 +790,26 @@ function build(m, startSpread = 0) {
     if (index == null) return;
     const slot = m.live.node(index)?.closest('.slot');
     const b = Math.max(1, Math.min(n, spread * 2 + (side > 0 ? 1 : 0)));
-    const spine = onPaper(b, side < 0 ? W : 0, H / 2);
-    const edge = onPaper(b, side < 0 ? 0 : W, H / 2);
-    if (slot && spine && edge) return { slot, spine, edge };
+    if (!slot || leaves.some(l => l.moving)) return;
+    const rect = slot.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    const pos = leaves[Math.floor((b - 1) / 2)].geo.attributes.position;
+    // Keep clip-space w: the far edge must shrink by the same amount as the WebGL page.
+    const corner = (right, bottom) => {
+      const i = (right === (b % 2 === 1) ? SEG * 2 : 0) + Number(bottom);
+      const v = new THREE.Vector4(pos.getX(i), pos.getY(i), pos.getZ(i), 1)
+        .applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+      v.x = (v.x + v.w) * canvas.clientWidth / 2 - cx * v.w;
+      v.y = (v.w - v.y) * canvas.clientHeight / 2 - cy * v.w;
+      return v;
+    };
+    const a = corner(false, false), right = corner(true, false), bottom = corner(false, true);
+    const center = right.clone().add(bottom).multiplyScalar(.5);
+    const x = right.sub(a).divideScalar(rect.width * center.w);
+    const y = bottom.sub(a).divideScalar(rect.height * center.w);
+    center.divideScalar(center.w);
+    const transform = `matrix3d(${x.x},${x.y},0,${x.w},${y.x},${y.y},0,${y.w},0,0,1,0,${center.x},${center.y},0,1)`;
+    return { slot, transform };
   };
   function placeOverlay() {
     if (!m.live?.overlay) return;
