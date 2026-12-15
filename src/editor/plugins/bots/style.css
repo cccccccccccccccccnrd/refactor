@@ -13,7 +13,7 @@
 .bot-count output { min-width: 1.5em; text-align: center; font-variant-numeric: tabular-nums; }
 .p-live:has(> .bot-code) > :is(#people, #pinned-people) { display: none; }
 .bot-code {
-  flex: 1; min-height: 0; margin-inline: -18px; padding: 5px; text-transform: none;
+  flex: 1; min-height: 0; margin-inline: -18px; padding-block: 5px; text-transform: none;
   border-radius: 13px 13px 0 0; overflow: hidden; background: #0a0a0c;
 }
 @media (max-width: 760px) { .bot-code { flex: none; height: min(50dvh, 320px); } }
@@ -23,6 +23,8 @@
 .bot-code .cm-gutters { background: transparent; border: 0; color: #8988a9; }
 .bot-code .cm-editor .cm-activeLine, .bot-code .cm-editor .cm-activeLineGutter { background: var(--activity-hover); }
 .bot-code .cm-activeLineGutter { color: #fff; }
+.bot-code .cm-editor .cm-lineNumbers .cm-gutterElement { padding-left: 10px; }
+.bot-code .cm-editor .cm-line { padding-right: 7px; }
 .bot-code .cm-content { padding-top: 0; cursor: var(--cur-text); }
 .bot-code .cm-editor .cm-tooltip { border: 1px solid var(--glass-edge); border-radius: 8px; overflow: hidden; background: #17171e; }
 .bot-code .cm-tooltip-hover {
