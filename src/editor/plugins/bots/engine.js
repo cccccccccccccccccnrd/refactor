@@ -3,7 +3,8 @@
 import zlib from 'node:zlib';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PAGE } from '../../public/core.js';
-import { PERSONALITIES } from './personalities.js';
+const { PERSONALITIES } = await import('./personalities.js' + new URL(import.meta.url).search);
+export { PERSONALITIES };
 
 // one bot per name: the plain names first, then the same names with 161, 17 or 1337 added (lilnet1337)
 const BASE_NAMES = ['lilnet', 'twin', 'snuk', 'maci', 'guapi', 'emoxy', 'anti', 'gumo', 'e2', 'swamp', 'arr'];

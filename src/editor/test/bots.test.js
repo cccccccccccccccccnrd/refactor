@@ -5,19 +5,19 @@ import { BotActions } from '../plugins/bots/engine.js';
 import { PERSONALITIES } from '../plugins/bots/personalities.js';
 import bots from '../plugins/bots/server.js';
 
-function setup(t) {
+function setup(t, install = bots, Engine = BotActions) {
   const z = emptyZine();
   const hooks = {};
   const peers = new Map();
   const moves = [], ops = [];
-  const sleep = t.mock.method(BotActions.prototype, 'sleep', async function () { this.signal.throwIfAborted(); });
+  const sleep = t.mock.method(Engine.prototype, 'sleep', async function () { this.signal.throwIfAborted(); });
   function apply(op, meta = {}) {
     const out = applyOp(z, op);
     ops.push(out);
     hooks.op(z.id, out, meta);
     return out;
   }
-  const unload = bots({
+  const unload = install({
     name: 'bots',
     zines: { get: () => z },
     apply: (_, op) => apply(op, { plugin: 'bots' }),
@@ -172,13 +172,25 @@ test('actions are allowlisted, bounded and do not accept raw targets', async (t)
   assert.ok((await call('op', { t: 'page.remove', id: z.pages[0].id })).error);
   assert.equal(peers.size, 0);
   assert.deepEqual(z.pages, before);
-  for (const name of ['remove', 'removeSpread']) {
-    await send('a', 'start');
-    assert.match((await call(name)).error, /Unknown bot action/);
-    assert.deepEqual(z.pages, before);
-  }
   await send('a', 'start');
+  for (const name of ['remove', 'removeSpread']) {
+    assert.ok((await call(name)).done);
+    assert.deepEqual(z.pages, before);
+    assert.equal(peers.size, 1);
+  }
   assert.ok((await call('write', 'x'.repeat(501))).error);
+});
+
+test('a hot reload uses the new engine and action weights at the object limit', async (t) => {
+  const { default: reloaded } = await import('../plugins/bots/server.js?v=reload');
+  const { BotActions: Engine, PERSONALITIES: weights } = await import('../plugins/bots/engine.js?v=reload');
+  assert.equal(weights, (await import('../plugins/bots/personalities.js?v=reload')).PERSONALITIES);
+  const { call, send, peers, z } = setup(t, reloaded, Engine);
+  t.mock.method(BotActions.prototype, 'addShape', () => assert.fail('cached engine'));
+  await send('a', 'start');
+  for (let i = 0; i < 11; i++) assert.ok((await call('addShape')).done);
+  assert.equal(z.pages.flatMap(p => p.elements).length, 10);
+  assert.equal(peers.size, 1);
 });
 
 test('automatic bots use only the three supported personalities', () => {

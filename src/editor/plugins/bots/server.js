@@ -1,6 +1,7 @@
-import { BotActions, MAX_BOTS } from './engine.js';
-import { PERSONALITIES } from './personalities.js';
 import { FORMATS, newId } from '../../server/store.js';
+
+// Node doesn't propagate the plugin host's reload version to relative imports.
+const { BotActions, MAX_BOTS, PERSONALITIES } = await import('./engine.js' + new URL(import.meta.url).search);
 
 // Only these high-level actions cross the wire. In particular, never accept an op,
 // an element id, a drag target or a method name chosen from the bot's prototype.
@@ -45,7 +46,7 @@ class Bot extends BotActions {
 
   op(op) {
     this.signal.throwIfAborted();
-    if (op.t === 'el.remove' || op.t === 'page.remove') throw new Error('Bots cannot delete content.');
+    if (op.t === 'el.remove' || op.t === 'page.remove') return;
     const apply = () => this.api.apply(this.zine.id, op);
     if (op.t === 'page.add') {
       apply();
@@ -92,6 +93,8 @@ class Bot extends BotActions {
   }
 
   async act(name, arg) {
+    // Older tabs can still send retired actions. Skip them without stopping the run.
+    if (name === 'remove' || name === 'removeSpread') return this.sleep(150);
     if (name === 'sleep') {
       if (!Number.isFinite(arg) || arg < 0 || arg > 60000) throw new Error('Sleep must be 0–60000 ms.');
       return this.sleep(Math.max(100, arg));
