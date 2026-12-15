@@ -106,7 +106,7 @@ export default function versions(zine) {
     const entry = history.find(item => item.n === selected);
     const date = new Date(entry.at);
     const time = date.toDateString() === new Date().toDateString() ? date.toLocaleTimeString() : date.toLocaleString();
-    info.textContent = `version ${number(selected)} · ${time} · ${doc.pages.length} pages`;
+    info.replaceChildren(h('span', `version ${number(selected)}`), h('span', time), h('span', `${doc.pages.length} pages`));
     restore.disabled = false;
   }
 
