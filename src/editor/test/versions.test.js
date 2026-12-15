@@ -95,6 +95,18 @@ test('retention keeps the latest 120 and the last checkpoint of each older activ
   assert.ok((await request('preview', 4)).error);
 });
 
+test('scrolling previews changed pairs relative to the preceding retained version', async t => {
+  const { request, op, restart } = await setup(t);
+  for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) op({ t: 'page.add', id });
+  await restart();
+  for (const page of ['b', 'e']) op({ t: 'el.add', page, el: { id: 'item' + page, type: 'text' } });
+  await restart();
+  assert.deepEqual((await request('changes', 1)).spreads, [0]);
+  assert.deepEqual((await request('changes', 2)).spreads, [2, 4]);
+  assert.deepEqual((await request('changes', 3)).spreads, [2, 6]);
+  assert.ok((await request('changes', 4)).error);
+});
+
 test('a damaged snapshot or incomplete live spread cannot replace the zine', async t => {
   const { request, doc, op, dir } = await setup(t);
   op({ t: 'page.add', id: 'a' });

@@ -6,14 +6,17 @@ export default function versions(zine) {
   const track = h('div.version-track', { role: 'listbox', 'aria-label': 'Versions', tabIndex: 0 });
   const wheel = h('aside.version-wheel', { hidden: true }, h('span', 'versions'), track);
   const pages = h('div.version-pages');
+  const samples = h('div.version-samples', { hidden: true });
   const info = h('span', { role: 'status' });
   const count = h('span');
   const live = h('button', { onclick: close }, 'live');
   const restore = h('button.accent', { onclick: restoreVersion }, 'restore');
   const dialog = h('dialog.version-preview', { 'aria-label': 'Version preview' },
-    pages, h('div.version-controls.card', info, live, restore));
+    pages, samples, h('div.version-controls.card', info, live, restore));
   document.body.append(wheel, dialog);
   let history = [], more = false, loading = false, selected = 0, anchor, request, head;
+
+  let settle, lastRequest = 0;
 
   function draw() {
     const index = history.findIndex(item => item.n === selected);
@@ -30,9 +33,10 @@ export default function versions(zine) {
         button = h('button', { role: 'option', tabIndex: -1, 'data-version': n, id: `version-${n}`,
           title: n ? new Date(at).toLocaleString() : 'live · browse versions',
           onclick: () => select(n || (selected ? 0 : history[1]?.n)) }, n ? number(n) : 'live');
+        if (!n) button.prepend(h('span.online-light', { 'aria-hidden': 'true' }));
         track.append(button);
       }
-      if (!n) button.textContent = !selected && head ? number(head) : 'live';
+      if (!n) button.lastChild.textContent = !selected && head ? number(head) : 'live';
       keep.add(button);
       const d = i - index, distance = Math.abs(d);
       button.style.transform = `translateY(${d * (30 - distance * 1.6)}px) scale(${1 - distance * 0.1})`;
@@ -45,6 +49,9 @@ export default function versions(zine) {
 
   function close() {
     clearTimeout(request);
+    clearTimeout(settle);
+    samples.hidden = true;
+    samples.replaceChildren();
     selected = 0;
     dialog.close();
     document.body.append(wheel);
@@ -52,7 +59,7 @@ export default function versions(zine) {
     draw();
   }
 
-  function select(n) {
+  function select(n, scrolling = false) {
     if (n === undefined) return zine.toast('No earlier versions');
     if (!n) return close();
     if (n === selected) return;
@@ -71,24 +78,48 @@ export default function versions(zine) {
     pages.classList.add('loading');
     draw();
     clearTimeout(request);
-    request = setTimeout(() => send('preview', n), 220);
+    clearTimeout(settle);
+    const delay = scrolling ? Math.max(0, lastRequest + 130 - performance.now()) : 220;
+    request = setTimeout(() => {
+      lastRequest = performance.now();
+      send(scrolling ? 'changes' : 'preview', n);
+    }, delay);
   }
 
-  function step(delta) {
+  function step(delta, scrolling = true) {
     const index = history.findIndex(item => item.n === selected);
     const next = history[index + delta];
-    if (next) select(next.n);
+    if (next) select(next.n, scrolling);
   }
 
   function scale() {
     const mobile = innerWidth <= 760;
     const available = pages.clientWidth - (mobile ? 72 : 172);
+    const rows = samples.childElementCount || 1;
+    const px = 96 / 25.4;
+    samples.style.setProperty('--s', Math.min(1.2, available / (2 * zine.PAGE.w * px),
+      Math.max(1, innerHeight - 130 - (rows - 1) * 24) / (rows * zine.PAGE.h * px)));
     const width = zine.PAGE.w * 96 / 25.4 * (mobile ? 1 : 2);
     pages.style.setProperty('--s', Math.min(1.3, available / width));
   }
   window.addEventListener('resize', () => { if (dialog.open) scale(); });
 
-  function show(doc) {
+  function sheet(doc, i) {
+    const paper = h('div.page');
+    zine.renderPreview(paper, doc, i);
+    return h('div.slot', h('div.sheet', paper));
+  }
+
+  function browse(doc, indices) {
+    samples.replaceChildren(...indices.map(i => h('div.spread-pages', sheet(doc, i), sheet(doc, i + 1))));
+    samples.hidden = false;
+    scale();
+    settle = setTimeout(() => show(doc, doc.pages[indices[0]].id), 520);
+  }
+
+  function show(doc, focus) {
+    samples.hidden = true;
+    samples.replaceChildren();
     scale();
     const scroll = pages.scrollTop;
     const first = !pages.childElementCount;
@@ -96,14 +127,12 @@ export default function versions(zine) {
     let target;
     doc.pages.forEach((page, i) => {
       if (i % 2 === 0) spreads.push(h('div.spread-pages'));
-      const paper = h('div.page');
-      zine.renderPreview(paper, doc, i);
-      const slot = h('div.slot', h('div.sheet', paper));
+      const slot = sheet(doc, i);
       spreads.at(-1).append(slot);
-      if (page.id === anchor) target = slot;
+      if (page.id === (focus ?? anchor)) target = slot;
     });
     pages.replaceChildren(...spreads);
-    if (first && target) target.scrollIntoView({ block: 'center', inline: 'nearest' });
+    if ((first || focus) && target) target.scrollIntoView({ block: 'center', inline: 'nearest' });
     else pages.scrollTop = scroll;
     pages.classList.remove('loading');
     count.textContent = `${doc.pages.length} pages`;
@@ -148,7 +177,7 @@ export default function versions(zine) {
     if (!dialog.open && (zine.panelOpen() || document.querySelector('dialog[open], #mag.in, #calib.open'))) return;
     if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyZ') {
       if (!history[1]) zine.toast('No earlier versions');
-      else step(1);
+      else step(1, false);
     } else if (e.target === track && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
       step(e.key === 'ArrowDown' ? 1 : -1);
     } else if (e.target === track && e.key === 'Enter' && !selected) select(history[1]?.n);
@@ -176,6 +205,10 @@ export default function versions(zine) {
       more = msg.more;
       history.push(...msg.older.reverse());
       draw();
-    } else if (msg.snapshot && msg.n === selected) show(msg.snapshot);
+    } else if (msg.snapshot && msg.n === selected) {
+      clearTimeout(settle);
+      if (msg.spreads) browse(msg.snapshot, msg.spreads);
+      else show(msg.snapshot);
+    }
   });
 }
