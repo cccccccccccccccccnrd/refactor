@@ -103,14 +103,8 @@ test('actions are allowlisted, bounded and do not accept raw targets', async (t)
   assert.ok((await call('write', 'x'.repeat(501))).error);
 });
 
-test('editor bots never reorder spreads, even at their spread limit', async () => {
-  const bot = new BotActions('editor', 'test-');
-  bot.kind = 'editor';
-  assert.equal(PERSONALITIES.editor.moveSpread, 0);
-  bot.ownSpreads = () => [['a', 'b'], ['c', 'd']];
-  bot.moveSpread = () => assert.fail('unexpected spread move');
-  bot.look = () => {};
-  await bot.addSpread();
+test('automatic bots use only the three supported personalities', () => {
+  assert.deepEqual(Object.keys(PERSONALITIES).sort(), ['designer', 'lurker', 'writer']);
 });
 
 test('article spreads are removed in pairs unless a person contributed', async (t) => {

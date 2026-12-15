@@ -9,7 +9,7 @@ Open [the panel](http://localhost:8040/#panel) directly on the machine running t
 
 The group keeps running after you close the tab, until stopped or the plugin or server reloads. One scripted bot can run alongside it, with a combined limit of 24 per zine.
 
-The group uses four [personalities](../src/editor/plugins/bots/personalities.js): **writer** favours text, **designer** favours images and shapes, **editor** lays out articles without reordering spreads, and **lurker** mostly watches and follows people. Group and scripted bots share names: lilnet, twin, snuk, maci, guapi, emoxy, anti, gumo, e2, swamp, arr, then variants ending in 161, 17 or 1337.
+The group uses three [personalities](../src/editor/plugins/bots/personalities.js): **writer** favours text, **designer** favours images and shapes, and **lurker** mostly watches and follows people. Group and scripted bots share names: lilnet, twin, snuk, maci, guapi, emoxy, anti, gumo, e2, swamp, arr, then variants ending in 161, 17 or 1337.
 
 ## Run a script
 

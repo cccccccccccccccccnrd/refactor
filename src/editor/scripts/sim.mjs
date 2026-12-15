@@ -12,7 +12,7 @@
 //   npm run sim -- --verbose                   print what every bot does
 //   npm run sim -- --clean                     only remove leftovers of earlier runs
 //
-// Every bot has a personality (writer, designer, editor, lurker) that decides what it likes to do:
+// Every bot has a personality (writer, designer, lurker) that decides what it likes to do:
 // write and retype text with typos, place shapes and dithered pictures, restyle, duplicate, layer,
 // drag things across the fold, add spreads and fill them, move its spreads around, follow people.
 //
