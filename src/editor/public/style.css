@@ -608,7 +608,7 @@ body.no-motion *, body.no-motion *::before, body.no-motion *::after { transition
   transform: translateY(6px) scale(0.985); filter: blur(4px); transition: transform 0.14s ease-in, filter 0.14s ease-in; }
 #calib.open .calib-box { transform: none; filter: none; transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.1, 1), filter 0.26s ease-out; }
 #card { box-sizing: border-box; border: 1.5px solid rgb(255 255 255 / 0.85); border-radius: 3.18mm; display: grid; place-items: center;
-  font-size: 11px; color: var(--ink-3); background: rgb(255 255 255 / 0.03); }
+  color: var(--ink-3); background: rgb(255 255 255 / 0.03); }
 #ppm { width: 100%; min-width: 220px; accent-color: #2a2aff; }
 #zoom button.on { color: var(--ink); }
 
@@ -617,7 +617,7 @@ body, button { text-transform: lowercase; }
 ::placeholder { text-transform: lowercase; }
 .page, input, textarea, select, [contenteditable] { text-transform: none; }
 #card span { text-align: center; line-height: 1.5; }
-#card small { font-size: 10px; color: var(--ink-3); opacity: 0.8; }
+#card small { font-size: inherit; opacity: 0.8; }
 
 /* in the editor the no-print border is a veil: what lies under it shows faintly, it won't print */
 .slot .page::after { border-color: rgb(255 255 255 / 0.82); }
