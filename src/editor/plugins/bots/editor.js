@@ -73,13 +73,14 @@ function problem(text) {
   return error;
 }
 
-export function editScript(host, key, script, apply, toast) {
+export function editScript(host, key, script, apply, toast, showSaveStatus) {
   const draft = key + ':draft';
   const doc = localStorage.getItem(draft) ?? script;
 
   // Keep incomplete drafts recoverable without replacing the runnable version.
   let pending, warning = problem(doc);
   function save(text) {
+    showSaveStatus('saving…');
     const error = problem(text);
     pending = undefined;
     try {
@@ -91,7 +92,8 @@ export function editScript(host, key, script, apply, toast) {
       }
       warning = error && `draft saved · ${error}`;
     } catch {
-      warning = 'could not save script';
+      warning = 'could not save program';
+      showSaveStatus('not saved');
     }
   }
 

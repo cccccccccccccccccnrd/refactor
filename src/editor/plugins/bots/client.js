@@ -42,15 +42,24 @@ function mount(zine, strip, pin) {
   } }, '+');
   strip.append(h('div.bot-bar', edit, status, h('div.seg.p-seg.bot-count', fewer, count, more)));
 
+  let saveStatus, saveTimer;
+  function showSaveStatus(label) {
+    clearTimeout(saveTimer);
+    saveStatus = label;
+    update();
+    if (label) saveTimer = setTimeout(() => showSaveStatus(null), label === 'saving…' ? 700 : 2500);
+  }
+
   function update(error) {
     const states = [...bots.values()].map((bot) => bot.state);
     edit.classList.toggle('running', states.includes('running'));
     let label = 'idle';
     if (!connected) label = 'offline';
+    else if (error) label = 'error';
+    else if (saveStatus) label = saveStatus;
     else if (states.includes('starting')) label = 'starting';
     else if (states.includes('running')) label = states.includes('finished') ? '1 running' : 'running';
     else if (bots.size) label = 'finished';
-    else if (error) label = 'error';
     if (status.textContent !== label) status.textContent = label;
     if (count.value !== String(bots.size)) count.value = String(bots.size);
     fewer.disabled = !bots.size;
@@ -85,7 +94,7 @@ function mount(zine, strip, pin) {
       const { editScript } = await import('./editor.js');
       if (editor !== host) return;
       strip.before(host);
-      host.destroy = editScript(host, key, script, change, zine.toast);
+      host.destroy = editScript(host, key, script, change, zine.toast, showSaveStatus);
       host.onkeydown = (e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
         e.preventDefault();
