@@ -33,7 +33,7 @@ function mount(zine, strip, pin) {
   const name = previous === 'custom' || Object.hasOwn(PERSONALITIES, previous) ? previous : 'writer';
   const key = 'refactor:bot:' + name;
   let script = localStorage.getItem(key) || example(name);
-  const edit = h('button', { 'aria-expanded': 'false', onclick: toggleEditor }, 'bot program');
+  const edit = h('button.hold-pressed', { 'aria-expanded': 'false', onclick: toggleEditor }, 'bot program');
   const status = h('span.bot-status', { role: 'status' });
   const fewer = h('button', { 'aria-label': 'one bot fewer', title: 'one bot fewer', onclick: () => stop([...bots.values()].at(-1)) }, '−');
   const count = h('output', { 'aria-label': 'your bots' });
