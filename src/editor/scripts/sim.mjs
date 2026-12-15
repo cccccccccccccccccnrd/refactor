@@ -81,6 +81,9 @@ class Bot extends BotActions {
           this.me = msg.id;
           for (const p of msg.peers) this.peers.set(p.id, p);
           resolve();
+        } else if (msg.t === 'reset') {
+          console.log('Zine restored; stopping simulation.');
+          process.exit(0);
         } else if (msg.t === 'nack') this.zine = msg.zine;
         else if (msg.t === 'op' && this.zine) {
           try { applyOp(this.zine, msg.op); } catch { /* out of step: the next nack resyncs */ }
@@ -94,7 +97,7 @@ class Bot extends BotActions {
   send(msg) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(msg)); }
   op(op) {
     if (!this.alive) return;
-    this.send({ t: 'op', op });
+    this.send({ t: 'op', op, epoch: this.zine.epoch });
   }
   presence() { this.send({ t: 'presence', p: { name: this.name, color: '#888888', ...this.pres, cursor: this.away ? null : this.cursor, cur: this.cur || null } }); }
 

@@ -122,6 +122,11 @@ function apply(zineId, op, meta = {}) {
 
 const plugins = new PluginHost(PLUGIN_DIR, {
   store, broadcast, apply, dataDir: DATA_DIR, send, serveFile, createPeer,
+  restore(id, snapshot) {
+    const zine = store.restore(id, snapshot);
+    plugins.hook('reset', id);
+    broadcast(id, { t: 'reset', zine });
+  },
   peers: (zineId) => new Map(Array.from(rooms.get(zineId) || [], (c) => [c.id, c.presence])),
 });
 await plugins.loadAll();
@@ -377,6 +382,8 @@ function connect(ws, zineId, req) {
       return;
     }
     if (!msg || typeof msg !== 'object') return;
+    // Ignore edits and bot commands still in flight from before a shared restore.
+    if ((msg.t === 'op' || msg.t === 'plugin') && msg.epoch !== store.get(zineId).epoch) return;
     switch (msg.t) {
       case 'op':
         try {

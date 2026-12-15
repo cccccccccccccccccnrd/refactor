@@ -91,6 +91,7 @@ export class PluginHost extends EventEmitter {
       dir: path.dirname(p.serverFile),
       dataDir: host.core.dataDir,
       createPeer: host.core.createPeer,
+      restore: host.core.restore,
       peers: host.core.peers,
       send: host.core.send,
       serveFile: host.core.serveFile,
@@ -113,6 +114,7 @@ export class PluginHost extends EventEmitter {
       /**
        * Hooks:
        *   'op'          (zineId, op, meta)            after an op was applied
+       *   'reset'       (zineId)                      after restoring a document
        *   'connect' / 'disconnect' (zineId, client)   real editor connections
        *   'presence'    (zineId, client)              name or a registered presence field changed
        *   'message'     (zineId, data, client)        zine.send(name, data); client.reply(data) is private

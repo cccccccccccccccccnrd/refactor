@@ -333,6 +333,7 @@ export const panelOpen = () => isOpen;
 export function panelMessage(msg) {
   switch (msg.t) {
     case 'hello':
+    case 'reset':
       P.pinned.clear();
       refresh(...ALL);
       break;

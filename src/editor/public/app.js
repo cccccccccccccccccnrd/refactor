@@ -66,6 +66,12 @@ Object.defineProperties(api, Object.getOwnPropertyDescriptors({
   get user() { return { ...S.me }; },
   peers: () => [...S.peers.entries()].map(([id, p]) => ({ id, ...p })),
   currentPage: () => findPage(S.zine, S.pageId),
+  visiblePageId,
+  renderPreview(node, doc, i) {
+    renderPage(node, doc.pages[i], reg, { mode: 'print', api });
+    placeFolio(node, i, doc.pages.length);
+    if (i === 1) placeContributors(node, contributors(doc));
+  },
   selection: () => (S.sel ? findElement(S.zine, S.sel)?.el ?? null : null),
   select,
   goToPage,
@@ -91,6 +97,7 @@ Object.defineProperties(api, Object.getOwnPropertyDescriptors({
 
 function sendRaw(msg) {
   if (S.ws?.readyState === 1) {
+    if (msg.t === 'op' || msg.t === 'plugin') msg.epoch = S.zine?.epoch;
     S.ws.send(JSON.stringify(msg));
     return true;
   }
@@ -118,10 +125,37 @@ function onMessage(msg) {
   panelMessage(msg);
 }
 
+function resetDocument(doc) {
+  mag?.closeMag();
+  try { S.editing?.cleanup?.(); } catch (error) { console.error(error); }
+  if (S.outbox.length || S.throttled.size) {
+    // Never replay offline edits onto a different document history.
+    try {
+      sessionStorage.setItem(`refactor:recovery:${doc.id}`, JSON.stringify(S.zine));
+      toast('Unsent work saved in this tab’s session storage', 6000);
+    } catch { toast('Could not save unsent work from before the restore', 6000); }
+  }
+  S.editing = S.drag = S.sel = null;
+  S.throttled.clear();
+  S.pending.clear();
+  S.outbox.length = H.undo.length = H.redo.length = 0;
+  S.zine = doc;
+  setFormat(doc.format);
+  if (!findPage(doc, S.pageId)) S.pageId = doc.pages[0].id;
+  presence.cursor = null;
+  resetDoc();
+  layout();
+  fullRender();
+  sendPresenceNow();
+  emit(reg, 'reset', api);
+  toast('The host restored a version');
+}
+
 function handleMessage(msg) {
   switch (msg.t) {
     case 'hello': {
       const first = !S.zine;
+      if (!first && S.zine.epoch !== msg.zine.epoch) resetDocument(msg.zine);
       S.me.id = msg.id;
       S.admin = msg.admin === true;
       S.zine = msg.zine;
@@ -150,6 +184,9 @@ function handleMessage(msg) {
       }
       break;
     }
+    case 'reset':
+      resetDocument(msg.zine);
+      break;
     case 'op':
       receiveOp(msg);
       if (mag?.magOpen()) {
@@ -1027,7 +1064,7 @@ function setupPanel() {
   function apply(save) {
     const W = innerWidth, H = innerHeight;
     p.w = clamp(Math.round(p.w), PANEL_MIN_W, Math.max(PANEL_MIN_W, W - 40));
-    panel.style.setProperty('--panel-w', p.w + 'px');
+    body.style.setProperty('--panel-w', p.w + 'px');
     if (p.floating) {
       p.h = clamp(Math.round(p.h || H - 160), PANEL_MIN_H, H - 20);
       // the grip always stays reachable on screen
@@ -1587,7 +1624,7 @@ function onKey(e) {
 const CLIP_PREFIX = 'refactor-element:';
 
 function onCopy(e) {
-  if (typingInField(e) || S.editing) return;
+  if (typingInField(e) || S.editing || document.querySelector('dialog[open]')) return;
   const el = api.selection();
   if (!el) return;
   e.clipboardData.setData('text/plain', CLIP_PREFIX + JSON.stringify(el));
@@ -1596,7 +1633,7 @@ function onCopy(e) {
 }
 
 async function onPaste(e) {
-  if (typingInField(e) || S.editing) return;
+  if (typingInField(e) || S.editing || document.querySelector('dialog[open]')) return;
   const text = e.clipboardData.getData('text/plain');
   e.preventDefault();
   if (text.startsWith(CLIP_PREFIX)) {

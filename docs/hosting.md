@@ -10,7 +10,7 @@ Use Node.js 20 or newer. The [quick start](../README.md#quick-start) runs one se
 |---|---|---|
 | `PORT` | `8040` | |
 | `HOST` | `0.0.0.0` | |
-| `DATA_DIR` | `./data` | zines (JSON), uploads, rendered PDFs |
+| `DATA_DIR` | `./data` | zines, versions, uploads, rendered PDFs |
 | `REFACTOR_KEY` | – | if set, people must open `/?key=…` once (it is then kept in a cookie). **Use this on congress wifi.** (`ZINE_KEY` still works too.) |
 | `PRINTER` | – | CUPS printer name. Printing is disabled until this (or `PRINT=1`) is set; without it you only get PDFs. |
 | `PRINT` | – | `1` = print to the CUPS default printer |
@@ -27,6 +27,16 @@ Cursor themes are kept in `data/cursors/<set>/` (PNGs plus `manifest.json` with 
 log in `data/prints.json`.
 
 When the server opens an older A6 zine, it scales it to A7 and keeps the original as `<id>.json.a6.bak`.
+
+## Versions
+
+The `versions` plugin runs in the editor service. No separate daemon.
+
+- Storage: `DATA_DIR/versions/<zine-id>/<number>-<timestamp>.json.gz`. Keep the latest 120 snapshots per zine. Back up `uploads/` with them.
+- Capture: three edits or 1.5 seconds of inactivity. Repeated updates to one object are grouped. Continuous edits checkpoint within 10 seconds. Only complete spreads are saved.
+- Preview: all connected editors. Select a number on the right or press Ctrl+Alt+Z (⌘⌥Z). **Live** or **Esc** exits.
+- Restore: open [localhost:8040](http://localhost:8040) directly on the host. Select a version, click **restore** and confirm. Proxied connections cannot restore.
+- Restore saves the current zine first, stops bots without cleanup, clears personal undo/redo and replaces the shared document. To reverse it, restore the preceding snapshot. Unsent edits from the previous document are not replayed. If a tab has unsent work, it attempts to keep its pre-restore JSON in `sessionStorage` under `refactor:recovery:<zine-id>` until the tab closes.
 
 ## Printing
 

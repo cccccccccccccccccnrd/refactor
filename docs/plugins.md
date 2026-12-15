@@ -128,6 +128,8 @@ export default function (api) {
 ### Server hooks and cleanup
 
 - `api.on('op', (zineId, op, meta) => …)` runs after an edit. Read documents with `api.zines.list()` and `api.zines.get(id)`.
+- `api.restore(zineId, snapshot)` replaces the shared document. Require `client.admin` and use a server-owned snapshot. Listen for `reset` on the server and in the editor to release document-specific state. See [versions](../src/editor/plugins/versions/server.js).
+- `zine.renderPreview(node, document, pageIndex)` renders a read-only page. `zine.visiblePageId()` returns the page nearest the editor viewport centre.
 - `connect` and `disconnect` receive `(zineId, client)`. `client.id` identifies one connection. `api.peers(zineId)` returns a map of public presence records; treat it as read-only.
 - `api.on('presence', (zineId, client) => …)` runs when a participant changes their name or a registered presence field. For example, bots mirror their owner's cursor theme without handling every pointer movement.
 - `api.createPeer(zineId, presence)` returns a virtual participant with `id`, `update(patch)` and `leave()`. Virtual peers don't count toward the cover lock. Release connection-owned resources on disconnect. Return a cleanup function from the server module to stop timers and remove remaining peers on reload or shutdown. See [bots](bots.md).

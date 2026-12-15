@@ -215,6 +215,12 @@ export default function (api) {
       }
     }
   });
+  api.on('reset', (id) => {
+    for (const entry of pending) if (entry.zine.id === id) pending.delete(entry);
+    const bots = [...active].filter(bot => bot.zine.id === id);
+    for (const bot of bots) bot.cleanup = false;
+    stop(bots);
+  });
   api.on('disconnect', (_, { id }) => stop(owned(id)));
   return () => stop([...active]);
 }

@@ -201,6 +201,9 @@ function mount(zine, strip, pin) {
     if (msg.done && bot.port) resume(bot);
   });
   zine.on('connect', () => { connected = true; update(); });
+  zine.on('reset', () => {
+    for (const bot of bots.values()) stop(bot, null, false);
+  });
   zine.on('disconnect', () => {
     connected = false;
     for (const bot of bots.values()) stop(bot, null, false);

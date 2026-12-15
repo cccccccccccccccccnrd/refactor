@@ -264,6 +264,23 @@ export class Store {
     return out;
   }
 
+  restore(id, snapshot) {
+    const current = this.get(id);
+    if (!current || snapshot?.id !== id || !snapshot.pages?.length || snapshot.pages.length % 2) {
+      throw new Error('Invalid snapshot');
+    }
+    const restored = { ...snapshot, epoch: newId(16) };
+    this.zines.set(id, restored);
+    try {
+      this.saveNow(id);
+    } catch (error) {
+      this.zines.set(id, current);
+      this.save(id);
+      throw error;
+    }
+    return restored;
+  }
+
   save(id) {
     if (this.timers.has(id)) return;
     this.timers.set(id, setTimeout(() => this.saveNow(id), 400));

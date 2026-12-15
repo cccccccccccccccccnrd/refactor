@@ -12,6 +12,7 @@
 - Two bots per connected tab, 24 per server. Same program, independent choices, focus and timing.
 - Both display `<username> bot` and mirror your cursor theme.
 - Local autosave, including unfinished drafts. Closing the editor or pressing **+** restarts bots only if the program changed and parses successfully.
+- Restoring a shared version stops all bots without cleanup.
 - Disconnect stops your bots. Work stays in the zine unless cleanup is enabled. Human edits are preserved.
 
 ## Default program

@@ -38,7 +38,7 @@ function setup(t, install = bots, Engine = BotActions) {
   }
   const call = (name, arg) => send('a', 'call', name, arg);
   const theme = (id, cur, name = 'cnrd') => hooks.presence(z.id, { id, cur, name });
-  return { z, send, peers, moves, ops, apply, sleep, call, unload, theme, disconnect: (id) => hooks.disconnect(z.id, { id }) };
+  return { z, send, peers, moves, ops, apply, sleep, call, unload, theme, reset: () => hooks.reset(z.id), disconnect: (id) => hooks.disconnect(z.id, { id }) };
 }
 
 test('each connection controls its own two bots, even with matching names and run IDs', async (t) => {
@@ -113,6 +113,17 @@ test('cleanup is per run, owner-only and reversible', async (t) => {
   disconnect('a');
   assert.equal(z.pages.length, 4);
   assert.deepEqual(z.pages[2].elements.map(el => el.props.text), ['2']);
+});
+
+test('a shared restore stops even cleanup-enabled bots without mutating the document', async t => {
+  const { send, call, reset, peers, ops } = setup(t);
+  await send('a', 'start');
+  await send('a', 'cleanup', null, true);
+  await call('stamp', { x: 2, y: 1, text: 'keep' });
+  ops.length = 0;
+  reset();
+  assert.equal(peers.size, 0);
+  assert.deepEqual(ops, []);
 });
 
 test('opt-in cleanup removes empty pairs after the last sharing bot stops', async (t) => {

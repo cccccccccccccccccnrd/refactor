@@ -24,13 +24,19 @@ The panel also shows recent activity and lets you change your name, cursor and s
 preferences. Below the people list, open **bot program** and use **+** or **−**
 to run up to two [bots](../../docs/bots.md) of your own.
 
+## Versions
+
+Scroll the right-hand wheel or click a version to preview it privately. **Live** or **Esc** returns to the editor.
+Only the [host](../../docs/hosting.md#versions) can restore a version for everyone. Restoring saves the current zine first and stops all bots.
+
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+Z / ⌘Z | Undo your own last change |
+| Ctrl+Alt+Z / ⌘⌥Z | Preview the previous shared version |
 | Ctrl+Y / ⇧⌘Z | Redo |
 | S | Toggle snapping |
 | W | Toggle margin guides on all pages |
-| Esc | Close the panel |
+| Esc | Close the panel or leave version preview |
 
 See [plugins](../../docs/plugins.md) to extend the editor, or [hosting and printing](../../docs/hosting.md)
 for configuration, storage and printer setup.
