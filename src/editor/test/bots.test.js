@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyOp, emptyZine } from '../server/store.js';
 import { BotActions } from '../plugins/bots/engine.js';
+import { PERSONALITIES } from '../plugins/bots/personalities.js';
 import bots from '../plugins/bots/server.js';
 
 function setup(t) {
@@ -100,6 +101,16 @@ test('actions are allowlisted, bounded and do not accept raw targets', async (t)
   assert.equal(z.pages.length, 2);
   await send('a', 'start');
   assert.ok((await call('write', 'x'.repeat(501))).error);
+});
+
+test('editor bots never reorder spreads, even at their spread limit', async () => {
+  const bot = new BotActions('editor', 'test-');
+  bot.kind = 'editor';
+  assert.equal(PERSONALITIES.editor.moveSpread, 0);
+  bot.ownSpreads = () => [['a', 'b'], ['c', 'd']];
+  bot.moveSpread = () => assert.fail('unexpected spread move');
+  bot.look = () => {};
+  await bot.addSpread();
 });
 
 test('article spreads are removed in pairs unless a person contributed', async (t) => {

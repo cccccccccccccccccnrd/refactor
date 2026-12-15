@@ -514,7 +514,9 @@ export class BotActions {
 
   // add a spread (two pages) after some spread and lay it out: a headline, a shape, maybe a picture
   async addSpread() {
-    if (this.ownSpreads().length >= MAX_SPREADS || this.pages().length >= MAX_PAGES - 2) return this.moveSpread();
+    if (this.ownSpreads().length >= MAX_SPREADS || this.pages().length >= MAX_PAGES - 2) {
+      return PERSONALITIES[this.kind].moveSpread > 0 ? this.moveSpread() : this.look();
+    }
     const spreads = this.pages().length / 2;
     const s = spreads > 1 ? Math.floor(rand(1, spreads)) : 0; // after any spread but the cover, while there is one
     const after = this.pages()[s * 2 + 1]?.id || this.pages()[this.pages().length - 1].id;
