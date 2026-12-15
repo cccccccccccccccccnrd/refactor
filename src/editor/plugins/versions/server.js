@@ -4,7 +4,7 @@ import { gzip, gunzip } from 'node:zlib';
 import { promisify } from 'node:util';
 
 const compress = promisify(gzip), decompress = promisify(gunzip);
-const RECENT = 120, INTERVAL = 10 * 60 * 1000;
+const RECENT = 120, INTERVAL = 2 * 60 * 1000;
 const bucket = entry => Math.floor(entry.at / INTERVAL);
 const BATCH = 3, QUIET = 1500, MIN_INTERVAL = 5000;
 
@@ -87,7 +87,7 @@ export default async function versions(api) {
       const json = JSON.stringify(doc);
       const entry = { n: (entries.at(-1)?.n || 0) + 1, at: Date.now() };
       await write(file(entry), json);
-      // Only the entry leaving the recent window can expire. Keep the last in each ten minutes.
+      // Only the entry leaving the recent window can expire. Keep the last in each two-minute window.
       const i = entries.length - RECENT;
       if (i >= 0 && bucket(entries[i]) === bucket(entries[i + 1])) {
         try {
@@ -119,13 +119,13 @@ export default async function versions(api) {
     async function message(msg, client) {
       if (msg?.action === 'list') return client.reply(list());
       if (msg?.action === 'older') {
-        const end = entries.findIndex(entry => entry.n === msg.n);
+        const end = entries.findLastIndex(entry => entry.n === msg.n);
         if (end < 0) return client.reply(list());
         return client.reply({ older: entries.slice(Math.max(0, end - RECENT), end), more: end > RECENT });
       }
       if (msg?.action !== 'preview' && msg?.action !== 'restore') return;
       if (msg.action === 'restore' && !client.admin) return client.reply({ error: 'Only the host can restore versions' });
-      const entry = entries.find(item => item.n === msg.n);
+      const entry = entries.findLast(item => item.n === msg.n);
       if (!entry) return client.reply({ error: 'Version no longer available' });
       const current = api.zines.get(id);
       const snapshot = JSON.parse(await read(file(entry)));

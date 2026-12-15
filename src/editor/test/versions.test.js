@@ -65,16 +65,17 @@ test('versions persist complete spreads, preview privately and restore only for 
   assert.notEqual(doc().epoch, epoch);
 });
 
-test('retention keeps the latest 120 and the last checkpoint of every older active ten minutes', async t => {
-  const start = Math.floor(Date.now() / 600000) * 600000;
-  let now = start + 599998;
+test('retention keeps the latest 120 and the last checkpoint of each older active two-minute window', async t => {
+  const interval = 120000;
+  const start = Math.floor(Date.now() / interval) * interval;
+  let now = start + interval - 2;
   t.mock.method(Date, 'now', () => now);
   const { request, op, restart, dir, doc } = await setup(t);
   op({ t: 'page.add', id: 'left' });
   op({ t: 'page.add', id: 'right' });
   // Versions 1 and 2 share a bucket; 3 starts the next. Skip two empty windows.
   for (let i = 0; i < 122; i++) {
-    now = start + (i === 0 ? 599999 : i === 1 ? 600000 : 2400000 + i);
+    now = start + (i === 0 ? interval - 1 : i === 1 ? interval : 4 * interval + i);
     op({ t: 'el.add', page: 'left', el: { id: 'test' + i, type: 'text' } });
     await restart();
   }
@@ -84,7 +85,7 @@ test('retention keeps the latest 120 and the last checkpoint of every older acti
   assert.equal(entries[0].n, 3);
   assert.equal(entries.at(-1).n, 123);
   assert.equal(fs.readdirSync(dir).filter(name => name.endsWith('.gz')).length, 122);
-  assert.deepEqual(await request('older', 3), { older: [{ n: 2, at: start + 599999 }], more: false });
+  assert.deepEqual(await request('older', 3), { older: [{ n: 2, at: start + interval - 1 }], more: false });
   assert.ok((await request('preview', 1)).error);
   assert.equal((await request('preview', 2)).snapshot.pages[2].elements.length, 1);
   assert.equal(await request('restore', 2, true), undefined);
