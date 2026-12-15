@@ -560,17 +560,17 @@ dialog .row input { flex: 1; }
 #mag-btn[aria-pressed="true"] .ico-mag::before, #mag-btn[aria-pressed="true"] .ico-mag::after { background: currentColor; }
 
 /* magazine mode (public/mag.js): the 3D booklet fills the window under the toolbar */
-#mag { position: fixed; inset: 0; z-index: 15; background: none; opacity: 0; transition: opacity 0.25s ease; }
+#mag { position: fixed; inset: 0; z-index: 15; background: none; opacity: 0; }
 #mag.in { opacity: 1; }
 #mag canvas { display: block; width: 100%; height: 100%; outline: none; cursor: var(--cur-page-next); touch-action: none; }
 /* over the left half the page goes back, over the right half forward (see mag.js) */
 #mag canvas.prev { cursor: var(--cur-page-prev); }
 #mag canvas.orbit { cursor: var(--cur-grabbing); }
-body.mag-open #stage { visibility: hidden; }
+#stage.morphing { pointer-events: none; }
 /* the panel still opens over the magazine */
 body.mag-open #panel { z-index: 16; }
 /* nor laid out while the magazine covers it: only when its live pages are drawn (they ask for sizes) */
-body.mag-open #stage { content-visibility: hidden; }
+body.mag-open #stage:not(.morphing) { visibility: hidden; content-visibility: hidden; }
 /* in magazine mode the bar only zooms, opens the panel (and leaves): the tools rest, greyed out */
 body.mag-open #tools { opacity: 0.3; pointer-events: none; filter: grayscale(1); }
 body.mag-open #tools { transition: opacity 0.2s ease; }

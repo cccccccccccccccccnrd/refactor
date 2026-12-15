@@ -40,40 +40,88 @@ function spreadForPage(ids, id) {
   return Math.floor(page / 2);
 }
 
+// Move the live sheets, not screenshots: their text, pictures and zoom stay intact.
+let finishMorph;
+function morph(m, opening) {
+  const stage = document.querySelector('#stage');
+  const animations = [];
+  const timing = { duration: 480, easing: 'cubic-bezier(.42,0,.2,1)', direction: opening ? 'normal' : 'reverse', fill: 'both' };
+  const animate = (node, frames) => animations.push(node.animate(frames, timing));
+  const done = () => {
+    finishMorph = null;
+    stage.classList.remove('morphing');
+    for (const animation of animations) {
+      animation.onfinish = null;
+      animation.cancel();
+    }
+    if (!opening) {
+      m.renderer?.dispose();
+      m.disposables?.forEach(d => d.dispose());
+      m.root.remove();
+    }
+  };
+  if (!m.paper || !m.root.classList.contains('in') || matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+
+  if (!opening) stage.classList.add('morphing');
+  for (const side of [-1, 1]) {
+    const sheet = m.paper(side);
+    if (!sheet) continue;
+    const { slot, spine, edge } = sheet;
+    const rect = slot.getBoundingClientRect();
+    const x = spine[0] - (side < 0 ? rect.right : rect.left);
+    const y = spine[1] - (rect.top + rect.height / 2);
+    const scale = Math.abs(edge[0] - spine[0]) / rect.width;
+    const fold = (t, angle) => ({
+      zIndex: 6,
+      transformOrigin: side < 0 ? 'right center' : 'left center',
+      transform: `translate(${x * t}px, ${y * t}px) perspective(1200px) rotateY(${side * angle}deg) rotateX(${-12 * t}deg) scaleX(${1 + (scale - 1) * t})`,
+    });
+    animate(slot, [fold(0, 0), fold(.55, 24), fold(1, 0)]);
+  }
+  animate(stage, [{ opacity: 1 }, { opacity: 1, offset: .48 }, { opacity: 0 }]);
+  animate(m.root, [{ opacity: 0 }, { opacity: 0, offset: .4 }, { opacity: 1 }]);
+  finishMorph = done;
+  animations.at(-1).onfinish = done;
+}
+
 /** Opens the magazine at the requested page. `live`: the editor's pages, to draw the paper from as they
  *  change ({ node(zineIndex) → its .page, ids() → the zine's page ids, size() → mm }). */
 export function openMag({ pxPerMm = 96 / 25.4, pageId, live, onClose }) {
   if (M) return;
+  finishMorph?.();
   const root = document.createElement('div');
   root.id = 'mag';
   root.innerHTML = '<canvas></canvas><div class="mag-overlay"></div><div class="mag-foot"><div class="mag-wheel" role="listbox" aria-label="Spreads"></div></div><div class="mag-error" role="alert"></div>';
   document.body.append(root);
+  document.querySelector('#stage').classList.add('morphing');
   document.body.classList.add('mag-open');
-  M = { root, onClose, alive: true, pxPerMm, live };
+  M = { root, onClose, alive: true, pxPerMm, live, pageId };
   try {
     build(M, spreadForPage(live.ids(), pageId) ?? 0);
   } catch (e) {
     console.error(e);
     root.querySelector('.mag-error').textContent = "couldn't bind the zine: " + e.message;
   }
-  root.classList.add('in');
+  // The first render establishes the projected spine and the actual page bounds.
+  requestAnimationFrame(() => {
+    if (!M || M.root !== root) return;
+    root.classList.add('in');
+    morph(M, true);
+  });
 }
 
 export function closeMag() {
   if (!M) return;
+  finishMorph?.();
   const m = M;
   M = null;
   m.alive = false;
   cancelAnimationFrame(m.raf);
   m.cleanup?.();
   document.body.classList.remove('mag-open');
-  m.root.classList.remove('in');
-  setTimeout(() => {
-    m.renderer?.dispose();
-    m.disposables?.forEach((d) => d.dispose());
-    m.root.remove();
-  }, 260);
   m.onClose?.();
+  m.root.style.pointerEvents = 'none';
+  morph(m, false);
 }
 
 /** The editor's zoom changed (−, 1:1, +): the booklet grows or shrinks to match. */
@@ -735,6 +783,18 @@ function build(m, startSpread = 0) {
     if (at.z > 1) return null;
     return [((at.x + 1) / 2) * canvas.clientWidth, ((1 - at.y) / 2) * canvas.clientHeight];
   }
+  m.paper = side => {
+    // Exit always returns to the editor spread we left, even after turning pages.
+    const original = spreadForPage(m.live.ids(), m.pageId);
+    if (original == null) return;
+    const index = order[original * 2 + (side < 0 ? -1 : 0)];
+    if (index == null) return;
+    const slot = m.live.node(index)?.closest('.slot');
+    const b = Math.max(1, Math.min(n, spread * 2 + (side > 0 ? 1 : 0)));
+    const spine = onPaper(b, side < 0 ? W : 0, H / 2);
+    const edge = onPaper(b, side < 0 ? 0 : W, H / 2);
+    if (slot && spine && edge) return { slot, spine, edge };
+  };
   function placeOverlay() {
     if (!m.live?.overlay) return;
     const ids = m.live.ids();
