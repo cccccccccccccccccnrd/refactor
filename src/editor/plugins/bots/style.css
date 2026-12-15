@@ -24,6 +24,12 @@
 .bot-code .cm-editor .cm-activeLine, .bot-code .cm-editor .cm-activeLineGutter { background: var(--activity-hover); }
 .bot-code .cm-activeLineGutter { color: #fff; }
 .bot-code .cm-content { padding-top: 0; cursor: var(--cur-text); }
-.bot-code .cm-editor .cm-tooltip-autocomplete { border: 1px solid var(--glass-edge); border-radius: 8px; overflow: hidden; background: #17171e; }
+.bot-code .cm-editor .cm-tooltip { border: 1px solid var(--glass-edge); border-radius: 8px; overflow: hidden; background: #17171e; }
+.bot-code .cm-tooltip-hover {
+  max-width: min(230px, 90%); font: 12px/1.45 'Comic Code', ui-monospace, monospace;
+  color: var(--ink); overflow-wrap: anywhere;
+}
+.bot-code .bot-help, .bot-code .cm-diagnostic { padding: 6px 8px; }
+.bot-code .bot-help strong { display: block; color: #b0ff68; }
 .bot-code .cm-editor .cm-tooltip-autocomplete > ul { min-width: 20ch; font-family: 'Comic Code', ui-monospace, monospace; }
 .bot-code .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--blue); color: white; }

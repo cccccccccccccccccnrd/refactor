@@ -15,7 +15,7 @@ Bots in a running program cannot delete objects or spreads. At capacity, they sk
 
 ## Write a program
 
-Type `await bot.` to see suggestions. Use the arrow keys to select one and **Enter** or **Tab** to insert it. **Ctrl+Space** reopens suggestions after `bot.`. **Tab** indents the current line or selection by two spaces. **Shift+Tab** unindents it.
+Hover over a bot method or property for its signature and description. Type `await bot.` to see suggestions, or click inside `choose({})` and `stamp({})` for available properties. Hover over underlined code to see warnings about unknown actions, options or invalid weight literals. Warnings don't block saving or execution. Use the arrow keys to select one and **Enter** or **Tab** to insert it. **Ctrl+Space** reopens suggestions after `bot.`. **Tab** indents the current line or selection by two spaces. **Shift+Tab** unindents it.
 
 Paste this into **bot program** for a short example:
 
