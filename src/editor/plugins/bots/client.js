@@ -11,8 +11,7 @@ while (true) {
   await bot.sleep(2000);
 }`;
   const choices = Object.entries(weights).map(([action, weight]) => `    ${action}: ${weight},`).join('\n');
-  return `// higher numbers make an action more likely
-while (true) {
+  return `while (true) {
   await bot.choose({
 ${choices}
   });

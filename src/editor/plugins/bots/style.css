@@ -6,9 +6,9 @@
 @media (max-width: 760px) { .bot-code { flex: none; height: min(50dvh, 320px); } }
 .bot-code .cm-editor { height: 100%; background: transparent; }
 .bot-code .cm-editor.cm-focused { outline: none; }
-.bot-code .cm-scroller { font: 12px/1.6 'Comic Code', ui-monospace, monospace; overflow: auto; }
+.bot-code .cm-scroller { font: 14px/1.45 'Comic Code', ui-monospace, monospace; overflow: auto; }
 .bot-code .cm-gutters { background: transparent; border: 0; }
-.bot-code .cm-content { cursor: var(--cur-text); }
+.bot-code .cm-content { padding-top: 0; cursor: var(--cur-text); }
 .bot-code .cm-editor .cm-tooltip-autocomplete { border: 1px solid var(--glass-edge); border-radius: 8px; overflow: hidden; background: #17171e; }
 .bot-code .cm-editor .cm-tooltip-autocomplete > ul { min-width: 20ch; font-family: 'Comic Code', ui-monospace, monospace; }
 .bot-code .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--blue); color: white; }
