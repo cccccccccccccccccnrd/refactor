@@ -122,13 +122,12 @@ body.no-motion #dash *, body.no-motion #dash { transition-duration: 0s !importan
 .p-strip:empty { display: none; }
 #pinned-people { padding-block: 6px; }
 
-/* rows like the lists on v0.cnrd.computer: rounded, a hairline border; hover glows blue from below, pressed is glass.
-   They sit 6 px out so their text lines up with the settings next door (6 = 1 px border + 5 px padding). */
-.p-person, .p-act { margin: 0 -6px; border: 1px solid transparent; border-radius: 10px; }
-.p-person { width: calc(100% + 12px); box-sizing: border-box; }
-/* the lists scroll, which clips sideways: give them the same 6 px so the rows' edges show */
-.p-live #people, .p-live #feed { margin-left: -6px; margin-right: -6px; padding-left: 6px; padding-right: 6px; }
-.p-person { padding: 6px 5px; }
+/* Extend the hover area into the card padding without shifting names or clipping the glow. */
+.p-person, .p-act { border: 1px solid transparent; border-radius: 10px; }
+.p-person { margin: 0 -12px; width: calc(100% + 24px); padding: 6px 11px; }
+.p-live #people { margin-inline: -12px; padding-inline: 12px; }
+.p-act { margin: 0 -6px; }
+.p-live #feed { margin-inline: -6px; padding-inline: 6px; }
 button.p-person:hover, button.p-person:focus-visible, .p-act.link:hover {
   background: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22)); border-color: var(--line); color: var(--ink); box-shadow: none; outline: none;
 }

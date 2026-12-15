@@ -7,7 +7,9 @@
 .bot-code .cm-editor { height: 100%; background: transparent; }
 .bot-code .cm-editor.cm-focused { outline: none; }
 .bot-code .cm-scroller { font: 14px/1.45 'Comic Code', ui-monospace, monospace; overflow: auto; }
-.bot-code .cm-gutters { background: transparent; border: 0; }
+.bot-code .cm-gutters { background: transparent; border: 0; color: #8988a9; }
+.bot-code .cm-editor .cm-activeLine, .bot-code .cm-editor .cm-activeLineGutter { background: #242046; }
+.bot-code .cm-activeLineGutter { color: #fff; }
 .bot-code .cm-content { padding-top: 0; cursor: var(--cur-text); }
 .bot-code .cm-editor .cm-tooltip-autocomplete { border: 1px solid var(--glass-edge); border-radius: 8px; overflow: hidden; background: #17171e; }
 .bot-code .cm-editor .cm-tooltip-autocomplete > ul { min-width: 20ch; font-family: 'Comic Code', ui-monospace, monospace; }

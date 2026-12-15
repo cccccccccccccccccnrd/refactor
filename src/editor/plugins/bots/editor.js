@@ -1,10 +1,21 @@
 import {
   EditorState, EditorView, tooltips, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
   defaultKeymap, history, historyKeymap, indentWithTab, indentUnit, indentOnInput, bracketMatching,
-  javascriptLanguage, oneDark, autocompletion, acceptCompletion, closeBrackets, closeBracketsKeymap,
+  javascriptLanguage, syntaxHighlighting, HighlightStyle, tags, autocompletion, acceptCompletion, closeBrackets, closeBracketsKeymap,
   ifNotIn, snippetCompletion,
 } from '/vendor/codemirror/codemirror.js';
 import { PERSONALITIES } from './personalities.js';
+
+const neon = HighlightStyle.define([
+  { tag: tags.keyword, color: '#ff61ce' },
+  { tag: tags.variableName, color: '#c19aff' },
+  { tag: tags.propertyName, color: '#45eaff' },
+  { tag: [tags.function(tags.propertyName), tags.function(tags.variableName)], color: '#b0ff68' },
+  { tag: [tags.number, tags.bool], color: '#ffdb55' },
+  { tag: [tags.string, tags.regexp], color: '#ff936c' },
+  { tag: tags.operator, color: '#ff85ac' },
+  { tag: tags.comment, color: '#98a3c7', fontStyle: 'italic' },
+]);
 
 const options = [
   ...[...Object.keys(PERSONALITIES.writer), 'followSomeone'].map((name) => ({
@@ -58,7 +69,7 @@ export function editScript(host, key, script, apply, toast) {
     parent: host, doc,
     extensions: [
       lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), javascriptLanguage,
-      oneDark, bracketMatching(), closeBrackets(), indentOnInput(), EditorView.lineWrapping,
+      EditorView.theme({}, { dark: true }), syntaxHighlighting(neon), bracketMatching(), closeBrackets(), indentOnInput(), EditorView.lineWrapping,
       EditorState.tabSize.of(2), indentUnit.of('  '),
       EditorView.contentAttributes.of({ 'aria-label': 'bot script', spellcheck: 'false', autocapitalize: 'off' }),
       tooltips({ tooltipSpace: () => host.getBoundingClientRect() }),
