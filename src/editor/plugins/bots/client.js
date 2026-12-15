@@ -36,7 +36,9 @@ function mount(zine, strip, pin) {
   const edit = h('button', { 'aria-expanded': 'false', onclick: toggleEditor }, 'bot script');
   const fewer = h('button', { 'aria-label': 'one bot fewer', title: 'one bot fewer', onclick: () => stop([...bots.values()].at(-1)) }, '−');
   const count = h('output', { 'aria-label': 'your bots' });
-  const more = h('button', { 'aria-label': 'one more bot', title: 'one more bot', onclick: add }, '+');
+  const more = h('button', { 'aria-label': 'one more bot', title: 'one more bot', onclick: () => {
+    if (!editor || editor.applyScript?.()) add();
+  } }, '+');
   strip.append(h('div.bot-bar', edit, h('div.seg.p-seg.bot-count', fewer, count, more)));
 
   function update() {
@@ -62,7 +64,7 @@ function mount(zine, strip, pin) {
     document.removeEventListener('click', outside, true);
   }
   function outside(e) {
-    if (!editor.contains(e.target) && !edit.contains(e.target)) closeEditor();
+    if (!editor.contains(e.target) && !strip.contains(e.target)) closeEditor();
   }
   async function toggleEditor() {
     if (editor) return closeEditor();

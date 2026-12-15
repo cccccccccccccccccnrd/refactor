@@ -48,7 +48,7 @@ export function editScript(host, key, script, apply, toast) {
   const doc = localStorage.getItem(draft) ?? script;
 
   // Keep incomplete drafts recoverable without replacing the runnable version.
-  let pending, warning;
+  let pending, warning = problem(doc);
   function save(text) {
     const error = problem(text);
     pending = undefined;
@@ -84,9 +84,19 @@ export function editScript(host, key, script, apply, toast) {
     ],
   });
   view.focus();
+  host.applyScript = () => {
+    if (warning) {
+      toast(warning);
+      return false;
+    }
+    if (pending && pending !== script) {
+      script = pending;
+      apply(script);
+    }
+    return true;
+  };
   return () => {
     view.destroy();
-    if (warning) toast(warning);
-    if (pending && pending !== script) apply(pending);
+    host.applyScript();
   };
 }

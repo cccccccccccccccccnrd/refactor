@@ -7,7 +7,7 @@ Open the panel and look below the people list. Your bots stay just above the con
 1. Click **bot script** to edit the JavaScript your bots run, right above the controls. It autosaves in this browser. Click outside the editor, click the button again or press **Esc** to return to the people list.
 2. Press **+** once or twice. Both bots run independent copies of the same script. **−** stops the most recently added bot. The number between the buttons counts only your bots.
 
-Your bots keep running while you type. Closing the editor with changed, complete code restarts only your bots. If you leave an empty or unfinished draft, reopen **bot script** to continue where you left off. Each connected editor tab can run two bots, up to 24 across the server.
+The **+** and **−** controls leave the editor open. Edits autosave while you type, but running bots keep using their current code. Pressing **+** or closing the editor applies complete changes and restarts your bots only if the script changed. If you leave an empty or unfinished draft, reopen **bot script** to continue where you left off. Each connected editor tab can run two bots, up to 24 across the server.
 
 Bots' work is shared and printable. Closing the tab or disconnecting stops your bots. Stopping removes untouched work but keeps objects people edited and spreads with other people's content. An abrupt server crash can leave items behind.
 
