@@ -7,6 +7,7 @@ export default function versions(zine) {
   const wheel = h('aside.version-wheel', { hidden: true }, h('span', 'versions'), track);
   const pages = h('div.version-pages');
   const info = h('span', { role: 'status' });
+  const count = h('span');
   const live = h('button', { onclick: close }, 'live');
   const restore = h('button.accent', { onclick: restoreVersion }, 'restore');
   const dialog = h('dialog.version-preview', { 'aria-label': 'Version preview' },
@@ -64,7 +65,9 @@ export default function versions(zine) {
     }
     restore.hidden = !zine.admin;
     restore.disabled = true;
-    info.textContent = `version ${number(n)} …`;
+    const date = new Date(history.find(item => item.n === n).at);
+    const time = date.toDateString() === new Date().toDateString() ? date.toLocaleTimeString() : date.toLocaleString();
+    info.replaceChildren(h('span', `version ${number(n)}`), h('span', time));
     pages.classList.add('loading');
     draw();
     clearTimeout(request);
@@ -103,10 +106,8 @@ export default function versions(zine) {
     if (first && target) target.scrollIntoView({ block: 'center', inline: 'nearest' });
     else pages.scrollTop = scroll;
     pages.classList.remove('loading');
-    const entry = history.find(item => item.n === selected);
-    const date = new Date(entry.at);
-    const time = date.toDateString() === new Date().toDateString() ? date.toLocaleTimeString() : date.toLocaleString();
-    info.replaceChildren(h('span', `version ${number(selected)}`), h('span', time), h('span', `${doc.pages.length} pages`));
+    count.textContent = `${doc.pages.length} pages`;
+    info.append(count);
     restore.disabled = false;
   }
 
