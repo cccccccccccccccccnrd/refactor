@@ -63,6 +63,13 @@ function morph(m, opening) {
   if (!m.paper || !m.root.classList.contains('in') || matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
 
   stage.classList.add('morphing');
+  const current = m.live.node(m.live.ids().indexOf(m.pageId))?.closest('.spread');
+  for (const spread of stage.querySelectorAll('.spread')) {
+    if (spread === current) continue;
+    const rect = spread.getBoundingClientRect();
+    if (rect.bottom <= 0 || rect.top >= innerHeight) continue;
+    animate(spread, [{ opacity: 1, easing: 'ease-out' }, { opacity: 0, offset: .38 }, { opacity: 0 }]);
+  }
   for (const side of [-1, 1]) {
     const sheet = m.paper(side);
     if (!sheet) continue;
