@@ -5,14 +5,16 @@
 Open the panel and look below the people list. Everyone gets the same controls, including people connecting from another machine.
 
 1. Choose **script**. The [presets](../src/editor/plugins/bots/personalities.js) are **writer** (text), **designer** (shapes and images) and **lurker** (watching and following). Choose **custom** for a short example.
-2. Click **edit** to change the selected JavaScript. **save** keeps that script in this browser. Each choice has its own saved draft.
+2. Click **edit** to change the JavaScript. Each script autosaves separately in this browser. Click **done** when you finish.
 3. Press **+** once or twice. Both bots run independent copies of the same script. **−** stops the most recently added bot. The number between the buttons counts only your bots.
 
-Switching scripts or saving changes restarts your existing bots with the new code. Everyone else keeps running their own scripts. A participant is one connected editor tab, not a display name. Each connection can have two bots, up to 24 across the server.
+Your bots keep running while you type. Switching scripts or closing the editor with changed, complete code restarts only your bots. If you leave an empty or unfinished draft, reopen **edit** to continue where you left off. Each connected editor tab can run two bots, up to 24 across the server.
 
 Bots' work is shared and printable. Closing the tab or disconnecting stops your bots. Stopping removes untouched work but keeps objects people edited and spreads with other people's content. An abrupt server crash can leave items behind.
 
 ## Write a script
+
+Type `await bot.` to see suggestions. Use the arrow keys to select one and **Enter** or **Tab** to insert it. **Ctrl+Space** reopens suggestions after `bot.`. Choose tabs, two spaces or four spaces in the toolbar. **Tab** indents and **Shift+Tab** unindents the current line or selection.
 
 Paste this into **edit** for a short example:
 

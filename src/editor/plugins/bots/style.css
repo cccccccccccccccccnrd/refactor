@@ -6,5 +6,20 @@
 .bot-script select { width: calc(6ch + 42px); color: transparent; }
 .bot-script option { color: var(--ink); }
 .bot-script span { position: absolute; top: 50%; left: 13px; transform: translateY(-50%); pointer-events: none; }
-.bot-editor { width: 520px; min-width: 0; box-sizing: border-box; }
-.bot-editor textarea { height: min(50dvh, 30em); box-sizing: border-box; tab-size: 2; }
+.bot-editor { width: 640px; min-width: 0; padding: 12px; }
+.bot-editor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+.bot-editor-bar h2 { margin: 0 4px; font-size: inherit; color: var(--ink); }
+.bot-editor-bar .note { margin-right: auto; font-size: 11px; }
+.bot-code { text-transform: none; }
+.bot-code .cm-editor { height: min(60dvh, 480px); border-radius: 10px; background: #0a0a0c; }
+.bot-code .cm-editor.cm-focused { outline: 1px solid var(--glass-edge); }
+.bot-code .cm-scroller { font: 13px/1.6 'Comic Code', ui-monospace, monospace; overflow: auto; border-radius: inherit; }
+.bot-code .cm-gutters { background: #101014; border-right: 1px solid var(--line); }
+.bot-code .cm-content { cursor: var(--cur-text); }
+.bot-code .cm-editor .cm-tooltip-autocomplete { border: 1px solid var(--glass-edge); border-radius: 8px; overflow: hidden; background: #17171e; }
+.bot-code .cm-editor .cm-tooltip-autocomplete > ul { min-width: 20ch; font-family: 'Comic Code', ui-monospace, monospace; }
+.bot-code .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--blue); color: white; }
+@media (max-width: 480px) {
+  .bot-editor-bar h2 { margin-right: auto; }
+  .bot-editor-bar .note { order: 1; width: 100%; padding-left: 4px; }
+}

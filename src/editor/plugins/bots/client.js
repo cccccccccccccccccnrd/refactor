@@ -61,27 +61,16 @@ function mount(zine, strip) {
     change(source());
   };
 
-  function openEditor() {
-    const code = h('textarea', { value: script, maxLength: 8192, required: true, spellcheck: false, autocapitalize: 'off', 'aria-label': 'bot script' });
-    const dialog = h('dialog.bot-editor', { 'aria-labelledby': 'bot-title' },
-      h('form', { method: 'dialog', onsubmit: (event) => {
-        if (!code.value.trim()) {
-          event.preventDefault();
-          code.setCustomValidity('Enter a script.');
-          code.reportValidity();
-          return;
-        }
-        localStorage.setItem(key + select.value, code.value);
-        if (code.value !== script) change(code.value);
-      } },
-        h('h2', { id: 'bot-title' }, `edit ${select.value}`), code,
-        h('div.note', bots.size ? 'saving changes restarts your bots.' : 'save, then use + to start a bot.'),
-        h('div.row', h('button', { type: 'button', onclick: () => dialog.close() }, 'cancel'), h('button.accent', { type: 'submit' }, 'save'))));
-    code.oninput = () => code.setCustomValidity('');
-    dialog.onclose = () => dialog.remove();
-    document.body.append(dialog);
-    dialog.showModal();
-    code.focus();
+  async function openEditor() {
+    edit.disabled = true;
+    try {
+      const { editScript } = await import('./editor.js');
+      editScript(h, select.value, key + select.value, script, change);
+    } catch (e) {
+      zine.toast(`Could not open script editor: ${e.message}`);
+    } finally {
+      edit.disabled = false;
+    }
   }
 
   function add() {
