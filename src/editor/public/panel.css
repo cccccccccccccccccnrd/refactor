@@ -116,7 +116,7 @@ body.no-motion #dash *, body.no-motion #dash { transition-duration: 0s !importan
 .p-live #feed::-webkit-scrollbar { display: none; }
 @media (max-width: 760px) { .p-row > .p-live { height: auto; min-height: 0; } .p-live #people, .p-live #feed { max-height: 320px; } }
 
-.p-live { position: relative; }
+.p-live { position: relative; --activity-hover: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22)); }
 /* Controls below the scrollable people list. */
 .p-strip { flex: none; margin: 0 -18px; padding: 12px 18px; border-top: 1px solid var(--line); }
 .p-strip:empty { display: none; }
@@ -129,7 +129,7 @@ body.no-motion #dash *, body.no-motion #dash { transition-duration: 0s !importan
 .p-act { margin: 0 -6px; }
 .p-live #feed { margin-inline: -6px; padding-inline: 6px; }
 button.p-person:hover, button.p-person:focus-visible, .p-act.link:hover {
-  background: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22)); border-color: var(--line); color: var(--ink); box-shadow: none; outline: none;
+  background: var(--activity-hover); border-color: var(--line); color: var(--ink); box-shadow: none; outline: none;
 }
 button.p-person:active, .p-act.link:active {
   background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.02)); border-color: var(--glass-edge); color: var(--ink); box-shadow: none;

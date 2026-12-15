@@ -1,4 +1,12 @@
 .bot-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-inline: -6px; }
+.bot-bar button[aria-expanded="true"] { position: relative; }
+.bot-bar button[aria-expanded="true"]::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none;
+  background: conic-gradient(from var(--p-glint), var(--silver-stops));
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+  animation: var(--silver-glint);
+}
 .bot-status { margin-left: 4px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 .bot-count { margin-left: auto; align-items: center; }
 .bot-count output { min-width: 1.5em; text-align: center; font-variant-numeric: tabular-nums; }
@@ -14,7 +22,7 @@
 .bot-code .cm-editor.cm-focused { outline: none; }
 .bot-code .cm-scroller { font: 14px/1.45 'Comic Code', ui-monospace, monospace; overflow: auto; }
 .bot-code .cm-gutters { background: transparent; border: 0; color: #8988a9; }
-.bot-code .cm-editor .cm-activeLine, .bot-code .cm-editor .cm-activeLineGutter { background: #242046; }
+.bot-code .cm-editor .cm-activeLine, .bot-code .cm-editor .cm-activeLineGutter { background: var(--activity-hover); }
 .bot-code .cm-activeLineGutter { color: #fff; }
 .bot-code .cm-content { padding-top: 0; cursor: var(--cur-text); }
 .bot-code .cm-editor .cm-tooltip-autocomplete { border: 1px solid var(--glass-edge); border-radius: 8px; overflow: hidden; background: #17171e; }

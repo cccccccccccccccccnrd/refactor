@@ -70,7 +70,6 @@ function mount(zine, strip, pin) {
     editor.remove();
     editor = null;
     edit.setAttribute('aria-expanded', 'false');
-    edit.classList.remove('accent');
     document.removeEventListener('click', outside, true);
   }
   function outside(e) {
@@ -80,7 +79,6 @@ function mount(zine, strip, pin) {
     if (editor) return closeEditor();
     const host = editor = h('div.bot-code');
     edit.setAttribute('aria-expanded', 'true');
-    edit.classList.add('accent');
     document.addEventListener('click', outside, true);
     try {
       const { editScript } = await import('./editor.js');
