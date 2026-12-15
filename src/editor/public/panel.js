@@ -6,7 +6,7 @@ import { emit, h, pageNumberText } from './core.js';
 import { bookletInfo, bookletPages } from './booklet-info.js';
 import { SETTINGS, loadSettings, saveSetting, saveName, onSettingsChange } from './settings.js';
 
-let ctx = null; // from the editor: { zine(), peers(), self(), goToPage(id), onToggle(open) }
+let ctx = null; // from the editor: { zine(), peers(), self(), goToPage(id, closed), onToggle(open) }
 let root = null;
 let isOpen = false;
 const $ = (s) => root.querySelector(s);
@@ -36,7 +36,7 @@ const TYPE = { text: 'text', image: 'picture', shape: 'shape' };
 const typeName = (t) => TYPE[t] || t || 'thing';
 const openPage = (id) => {
   closePanel();
-  if (id) ctx.goToPage(id);
+  if (id) ctx.goToPage(id, Promise.allSettled(root.getAnimations().map(a => a.finished)));
 };
 
 // replace a list's children only when what it shows changed

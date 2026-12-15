@@ -83,7 +83,10 @@ function pageStyles() {
       const faces = css.match(/@font-face\s*{[^}]*}/g) || [];
       for (const f of faces) {
         const family = /font-family:\s*(['"]?)([^;'"]+)\1/.exec(f)?.[2];
-        if (family) fonts.push({ family, css: f, href });
+        if (!family) continue;
+        const weight = +(/font-weight:\s*(\d+)/.exec(f)?.[1] || 400) >= 600 ? 700 : 400;
+        const style = /font-style:\s*italic/.test(f) ? 'italic' : 'normal';
+        fonts.push({ family, key: `${family}|${weight}|${style}`, css: f, href });
       }
       base += (await inlineUrls(css.replace(/@font-face\s*{[^}]*}/g, ''), href)) + '\n';
     }
@@ -133,13 +136,13 @@ export async function pagePicture(page, { w, h, px }) {
     if (![...n.childNodes].some((t) => t.nodeType === 3 && t.data.trim())) continue;
     const cs = getComputedStyle(n);
     const family = cs.fontFamily.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
-    want.add(`${family}|${+cs.fontWeight >= 600 ? 700 : 400}|${cs.fontStyle === 'normal' ? 'normal' : 'italic'}`);
+    const key = `${family}|${+cs.fontWeight >= 600 ? 700 : 400}|${cs.fontStyle === 'normal' ? 'normal' : 'italic'}`;
+    // Let the browser synthesize missing styles from the same faces as the editor.
+    want.add(fonts.some(f => f.key === key) ? key : family);
   }
   let faceCss = '';
   for (const f of fonts) {
-    const weight = +(/font-weight:\s*(\d+)/.exec(f.css)?.[1] || 400) >= 600 ? 700 : 400;
-    const style = /font-style:\s*italic/.test(f.css) ? 'italic' : 'normal';
-    if (want.has(`${f.family}|${weight}|${style}`)) faceCss += await faceInline(f);
+    if (want.has(f.key) || want.has(f.family)) faceCss += await faceInline(f);
   }
   // the page's size and margin, as the editor has them
   const root = getComputedStyle(document.documentElement);

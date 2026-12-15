@@ -29,6 +29,10 @@ let M = null; // the open magazine
 
 export const magOpen = () => !!M;
 
+export function magGoToPage(id) {
+  M?.goToPage?.(id);
+}
+
 /** Opens the magazine closed, the front cover up. `live`: the editor's pages, to draw the paper from as they
  *  change ({ node(zineIndex) → its .page, ids() → the zine's page ids, size() → mm }). */
 export function openMag({ pxPerMm = 96 / 25.4, live, onClose }) {
@@ -459,6 +463,19 @@ function build(m, startSpread = 0) {
     spread = s;
     where();
     need();
+  };
+
+  m.goToPage = (id) => {
+    const ids = m.live.ids();
+    const index = ids.indexOf(id);
+    if (index < 0) return;
+    // A participant can be on a new spread before the debounced rebind runs.
+    if (bookletPages(ids.length) !== n) {
+      rebind();
+      return m.goToPage(id);
+    }
+    const b = readingOrder(ids.length).indexOf(index) + 1;
+    if (b) go(Math.floor(b / 2));
   };
 
   // --- camera: orbits a target that follows the open spread

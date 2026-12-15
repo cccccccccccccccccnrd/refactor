@@ -1820,7 +1820,11 @@ async function boot() {
     peers: () => S.peers,
     self: () => presencePayload().p,
     send: (op) => submit(op),
-    goToPage: (id) => goToPage(id),
+    goToPage: async (id, closed) => {
+      if (!mag?.magOpen()) return goToPage(id);
+      await closed;
+      if (!panelOpen()) mag.magGoToPage(id);
+    },
     onToggle: (open) => {
       $('#info-btn').setAttribute('aria-pressed', String(open));
       if (open) select(null);
