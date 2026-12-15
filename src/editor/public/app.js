@@ -1542,6 +1542,7 @@ async function toggleMag() {
   if (panelOpen()) closePanel(); // it can open again over the magazine (its button stays)
   if (S.editing) endEdit();
   select(null);
+  document.body.classList.remove('has-sel'); // Preview skips the scheduled inspector render.
   $('#mag-btn').setAttribute('aria-pressed', 'true');
   // its button doesn't keep the focus (and its ring) the whole time the booklet is open: the arrow keys turn pages
   if (document.activeElement === $('#mag-btn')) document.activeElement.blur();
