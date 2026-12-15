@@ -33,9 +33,16 @@ export function magGoToPage(id) {
   M?.goToPage?.(id);
 }
 
-/** Opens the magazine closed, the front cover up. `live`: the editor's pages, to draw the paper from as they
+function spreadForPage(ids, id) {
+  const index = ids.indexOf(id);
+  if (index < 0) return null;
+  const page = readingOrder(ids.length).indexOf(index) + 1;
+  return Math.floor(page / 2);
+}
+
+/** Opens the magazine at the requested page. `live`: the editor's pages, to draw the paper from as they
  *  change ({ node(zineIndex) → its .page, ids() → the zine's page ids, size() → mm }). */
-export function openMag({ pxPerMm = 96 / 25.4, live, onClose }) {
+export function openMag({ pxPerMm = 96 / 25.4, pageId, live, onClose }) {
   if (M) return;
   const root = document.createElement('div');
   root.id = 'mag';
@@ -44,7 +51,7 @@ export function openMag({ pxPerMm = 96 / 25.4, live, onClose }) {
   document.body.classList.add('mag-open');
   M = { root, onClose, alive: true, pxPerMm, live };
   try {
-    build(M);
+    build(M, spreadForPage(live.ids(), pageId) ?? 0);
   } catch (e) {
     console.error(e);
     root.querySelector('.mag-error').textContent = "couldn't bind the zine: " + e.message;
@@ -467,15 +474,14 @@ function build(m, startSpread = 0) {
 
   m.goToPage = (id) => {
     const ids = m.live.ids();
-    const index = ids.indexOf(id);
-    if (index < 0) return;
+    const target = spreadForPage(ids, id);
+    if (target == null) return;
     // A participant can be on a new spread before the debounced rebind runs.
     if (bookletPages(ids.length) !== n) {
       rebind();
       return m.goToPage(id);
     }
-    const b = readingOrder(ids.length).indexOf(index) + 1;
-    if (b) go(Math.floor(b / 2));
+    go(target);
   };
 
   // --- camera: orbits a target that follows the open spread

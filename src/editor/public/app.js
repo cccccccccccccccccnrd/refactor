@@ -1476,6 +1476,23 @@ function typingInField(e) {
 // --- magazine mode: the finished, stapled zine in 3D to flip through (public/mag.js, loaded on first use)
 let mag = null;
 let magLoading = false;
+
+function visiblePageId() {
+  const stage = $('#stage').getBoundingClientRect();
+  const center = stage.top + stage.height / 2;
+  let page = S.pageId, nearest = Infinity;
+  for (const [id, { slot }] of slots) {
+    const rect = slot.getBoundingClientRect();
+    if (rect.right <= stage.left || rect.left >= stage.right) continue;
+    const distance = Math.abs(rect.top + rect.height / 2 - center);
+    if (distance < nearest || (distance === nearest && id === S.pageId)) {
+      nearest = distance;
+      page = id;
+    }
+  }
+  return page;
+}
+
 async function toggleMag() {
   if (!mag) {
     if (magLoading) return;
@@ -1492,6 +1509,7 @@ async function toggleMag() {
   // its button doesn't keep the focus (and its ring) the whole time the booklet is open: the arrow keys turn pages
   if (document.activeElement === $('#mag-btn')) document.activeElement.blur();
   mag.openMag({
+    pageId: visiblePageId(),
     pxPerMm: S.scale * PX_PER_MM, // the editor's zoom: true size at 1:1
     live: { // the paper and the others' cursors, live
       node: (i) => pageNode(S.zine.pages[i]?.id),
