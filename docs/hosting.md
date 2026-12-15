@@ -1,8 +1,8 @@
 # Hosting the zine editor
 
-One Node.js server hosts the shared zine. You don't need a printer to edit or preview it.
-Follow the [quick start](../README.md#quick-start) first. Run the commands below from
-[`src/editor/`](../src/editor/) unless noted otherwise.
+Use Node.js 20 or newer. The [quick start](../README.md#quick-start) runs one server for the shared zine. Open [localhost:8040](http://localhost:8040) on the host or use the host's network address on another device. No printer is needed to edit or preview.
+
+**Anyone who can reach the server can edit by default.** Set `REFACTOR_KEY` before starting on a shared network. Run the commands below from [`src/editor/`](../src/editor/) unless noted otherwise.
 
 ## Configuration (environment variables)
 
