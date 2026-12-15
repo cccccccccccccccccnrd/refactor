@@ -33,10 +33,9 @@ export default function versions(zine) {
         button = h('button', { role: 'option', tabIndex: -1, 'data-version': n, id: `version-${n}`,
           title: n ? new Date(at).toLocaleString() : 'live · browse versions',
           onclick: () => select(n || (selected ? 0 : history[1]?.n)) }, n ? number(n) : 'live');
-        if (!n) button.prepend(h('span.online-light', { 'aria-hidden': 'true' }));
         track.append(button);
       }
-      if (!n) button.lastChild.textContent = !selected && head ? number(head) : 'live';
+      if (!n) button.textContent = !selected && head ? number(head) : 'live';
       keep.add(button);
       const d = i - index, distance = Math.abs(d);
       button.style.transform = `translateY(${d * (30 - distance * 1.6)}px) scale(${1 - distance * 0.1})`;
