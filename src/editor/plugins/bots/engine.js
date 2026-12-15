@@ -1,4 +1,4 @@
-// Shared choreography for admin bots and the CLI simulator. The adapter supplies the
+// Shared choreography for scripted bots and the CLI simulator. The adapter supplies the
 // live zine, peers, presence() and op(); scripts never get access to these internals.
 import zlib from 'node:zlib';
 import { setTimeout as delay } from 'node:timers/promises';

@@ -92,7 +92,7 @@ Register listeners during setup, before the document arrives. `zine.on(event, fn
 | --- | --- |
 | `connect`, `ready`, `disconnect` | `connect` fires on every server hello, `ready` only on the first document load, `disconnect` when the socket closes. |
 | `op`, `select`, `page`, `peers`, `inspector` | React to edits, selection, navigation, participants or inspector changes. `op` receives `(op, { local })`. |
-| `panel`, `panelClose` | `panel(main, adminStrip)` mounts once. Use `zine.openPanel()`, `closePanel()` and `panelOpen()` to control it. |
+| `panel`, `panelClose` | `panel(main, strip)` mounts once. The strip below the people list is available to everyone. Use `zine.openPanel()`, `closePanel()` and `panelOpen()` to control it. |
 | `settingsRows`, `settings`, `shortcut` | Add custom rows to `(rows, settings)`, react to settings changes or handle a key outside text entry and dialogs. |
 | `presence`, `person` | Add fields to outgoing presence or badges to the people list with `person(slot, presence, refresh)`. Register each extra field on the server with `api.presenceField(key, sanitize)`. |
 | `overlay`, `magOverlay` | Draw on an editor page with `(layer, page, peers)` or the 3D preview with `(layer, project, peers)`. `project(pageId, x, y)` gives screen coordinates or `null`. Call `zine.refreshOverlay()` after assets load. |

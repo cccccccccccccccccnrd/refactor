@@ -11,8 +11,8 @@ class Bot extends BotActions {
     super(name, 'auto-');
     this.api = api;
     this.zine = api.zines.get(zineId);
-    this.owner = client?.id; // only scripts depend on a browser
-    this.peer = api.createPeer(zineId, { name, cur: client?.cur || null });
+    this.owner = client.id;
+    this.peer = api.createPeer(zineId, { name, cur: client.cur || null });
     this.me = this.peer.id;
     this.controller = new AbortController();
     this.signal = this.controller.signal;
@@ -125,79 +125,58 @@ class Bot extends BotActions {
       }
     }
   }
-
-  clearSpreads() {
-    for (const pair of this.ownSpreads()) {
-      if (!this.canRemovePair(pair)) continue;
-      for (const id of pair) this.api.apply(this.zine.id, { t: 'page.remove', id });
-    }
-  }
 }
 
 export default function (api) {
   const active = new Set();
-  const group = (zineId) => [...active].filter((b) => b.zine.id === zineId && !b.owner);
-  const script = (zineId) => [...active].find((b) => b.zine.id === zineId && b.owner);
-  const status = (zineId) => ({
-    count: group(zineId).length, max: MAX_BOTS, script: script(zineId)?.name || null,
-  });
-  const announce = (zineId) => api.broadcast(zineId, status(zineId));
-
-  function spawn(zineId, client) {
-    const name = freeName(new Set([...active].map((b) => b.name)));
-    if (!name) return null;
-    const bot = new Bot(api, zineId, name, client);
-    active.add(bot);
-    return bot;
-  }
+  const pending = new Set();
+  const owned = (id) => [...active].filter((bot) => bot.owner === id);
 
   function stop(bots) {
-    // Bots may share a spread. Clear their objects before checking whether the pair is empty.
     for (const bot of bots) {
       active.delete(bot);
       bot.stop();
+      for (const pair of bot.ownSpreads()) {
+        const pages = pair.map((id) => bot.createdPages.get(id));
+        if (pages.every(Boolean)) pending.add({ zine: bot.zine, pages });
+      }
     }
-    for (const bot of bots) bot.clearSpreads();
-  }
-
-  function manage(zineId, command) {
-    const current = group(zineId);
-    if (command === 'stop') stop(current);
-    if (command === 'remove' && current.length > 1) stop([current.at(-1)]);
-    const add = command === 'start' && !current.length ? 10 : command === 'add' ? 1 : 0;
-    for (let i = 0; i < add; i++) {
-      const bot = spawn(zineId);
-      if (!bot) break;
-      if (i % 3 === 2) bot.setAway(true);
-      bot.sleep(i * 450).then(() => bot.run()).catch((e) => {
-        if (!bot.alive) return;
-        api.log(`${bot.name} stopped: ${e.message}`);
-        stop([bot]);
-        announce(zineId);
-      });
+    // Another bot can still be using the spread. Retry when it stops, but never remove human work.
+    for (const entry of pending) {
+      const { zine, pages } = entry;
+      const i = zine.pages.indexOf(pages[0]);
+      if (i < 2 || i % 2 || zine.pages[i + 1] !== pages[1]) {
+        pending.delete(entry);
+        continue;
+      }
+      if (pages.some((p) => p.elements.length)) {
+        const botsOnly = pages.every((p) => p.elements.every((el) => [...active].some((b) => b.owns(p, el))));
+        if (!botsOnly) pending.delete(entry);
+        continue;
+      }
+      pending.delete(entry);
+      for (const page of pages) api.apply(zine.id, { t: 'page.remove', id: page.id });
     }
-    announce(zineId);
   }
 
   api.on('message', async (zineId, msg, client) => {
-    const { id, reply } = client;
-    if (client.admin !== true) return reply({ error: 'Bot controls are local only.' });
-    if (msg?.action === 'status') return reply(status(zineId));
-    if (msg?.action === 'group') return manage(zineId, msg.command);
-    const bot = script(zineId);
-    if (msg?.action === 'start') {
-      if (bot) return reply({ error: 'A script is already running.' });
-      const runner = spawn(zineId, client);
-      if (!runner) return reply({ error: 'Stop a bot first (24 maximum).' });
-      announce(zineId);
-      return reply({ started: true, name: runner.name });
+    const run = msg?.run;
+    if (!Number.isSafeInteger(run)) return;
+    const reply = (data) => client.reply({ run, ...data });
+    const mine = owned(client.id);
+    const bot = mine.find((b) => b.runId === run);
+    if (msg.action === 'start') {
+      if (bot || mine.length >= 2) return reply({ error: 'You can run up to two bots.' });
+      const name = freeName(new Set([...active].map((b) => b.name)));
+      if (!name) return reply({ error: `All ${MAX_BOTS} bot slots are in use.` });
+      const runner = new Bot(api, zineId, name, client);
+      runner.runId = run;
+      active.add(runner);
+      return reply({ started: true, name });
     }
-    if (!bot || bot.owner !== id) return;
-    if (msg?.action === 'stop') {
-      stop([bot]);
-      return announce(zineId);
-    }
-    if (msg?.action !== 'call' || bot.busy) return;
+    if (!bot) return;
+    if (msg.action === 'stop') return stop([bot]);
+    if (msg.action !== 'call' || bot.busy) return;
     bot.busy = true;
     try {
       await bot.act(msg.name, msg.arg);
@@ -205,7 +184,6 @@ export default function (api) {
     } catch (e) {
       if (!bot.alive) return;
       stop([bot]);
-      announce(zineId);
       reply({ error: e.message });
     } finally {
       bot.busy = false;
@@ -213,6 +191,9 @@ export default function (api) {
   });
   api.on('op', (zineId, op, meta) => {
     if (meta.plugin === api.name || !op.id) return;
+    if (op.t === 'page.move' || op.t === 'page.remove') {
+      for (const entry of pending) if (entry.pages.some((p) => p.id === op.id)) pending.delete(entry);
+    }
     for (const bot of active) {
       if (bot.zine.id !== zineId) continue;
       if (op.t.startsWith('el.')) bot.release(op.id);
@@ -224,11 +205,6 @@ export default function (api) {
       }
     }
   });
-  api.on('disconnect', (zineId, { id }) => {
-    const bot = script(zineId);
-    if (bot?.owner !== id) return;
-    stop([bot]);
-    announce(zineId);
-  });
+  api.on('disconnect', (_, { id }) => stop(owned(id)));
   return () => stop([...active]);
 }

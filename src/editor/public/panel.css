@@ -120,7 +120,6 @@ body.no-motion #dash *, body.no-motion #dash { transition-duration: 0s !importan
 /* Controls below the scrollable people list. */
 .p-strip { flex: none; margin: 0 -18px; padding: 12px 18px; border-top: 1px solid var(--line); }
 .p-strip:empty { display: none; }
-.p-admin-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-inline: -6px; }
 
 /* rows like the lists on v0.cnrd.computer: rounded, a hairline border; hover glows blue from below, pressed is glass.
    They sit 6 px out so their text lines up with the settings next door (6 = 1 px border + 5 px padding). */

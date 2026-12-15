@@ -200,7 +200,7 @@ const readJson = async (req) => JSON.parse((await readBody(req, 1024 * 1024)).to
 const isLocal = (req) =>
   ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) &&
   !req.headers['x-forwarded-for'] && !req.headers.forwarded;
-// Only a direct local editor can administer bots or the cover. Never trust a display name.
+// Only a direct local editor can change the cover lock. Never trust a display name.
 function isAdmin(req) {
   const { host, origin } = req.headers;
   return isLocal(req) && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)

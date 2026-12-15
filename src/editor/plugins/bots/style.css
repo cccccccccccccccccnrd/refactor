@@ -1,1 +1,10 @@
-.bot-count { margin-left: auto; }
+.bot-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-inline: -6px; }
+.bot-count { margin-left: auto; align-items: center; }
+.bot-count output { min-width: 1.5em; text-align: center; font-variant-numeric: tabular-nums; }
+/* Keep the trigger labelled “script”; the native menu marks the current choice. */
+.bot-script { position: relative; }
+.bot-script select { width: calc(6ch + 42px); color: transparent; }
+.bot-script option { color: var(--ink); }
+.bot-script span { position: absolute; top: 50%; left: 13px; transform: translateY(-50%); pointer-events: none; }
+.bot-editor { width: 520px; min-width: 0; box-sizing: border-box; }
+.bot-editor textarea { height: min(50dvh, 30em); box-sizing: border-box; tab-size: 2; }

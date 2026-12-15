@@ -84,7 +84,6 @@ function refresh(...parts) {
     if (!isOpen || !P.zine) return;
     if (q.has('people')) renderPeople();
     if (q.has('print')) renderPrint();
-    if (q.has('cover')) renderCover();
   }, 120);
 }
 
@@ -155,19 +154,6 @@ function renderPrint() {
   ));
 }
 
-function renderCover() {
-  const box = $('#cover-admin');
-  if (!ctx.api.admin || !P.server) return box.replaceChildren();
-  const locked = P.server.coverLocked;
-  const toggle = async () => {
-    const res = await fetch('/api/cover', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ locked: !locked }) });
-    if (!res.ok) ctx.api.toast('Could not change the cover lock');
-  };
-  box.replaceChildren(h('button', { onclick: toggle, title: locked ? 'changing the cover takes two users at once' : 'anyone can change the cover alone now' },
-    locked ? 'unlock cover' : 'lock cover'));
-}
-
 // ---------------------------------------------------------------------------
 // you: name and personal settings
 
@@ -209,10 +195,10 @@ function renderYou() {
 
 async function loadServer() {
   P.server = await fetch('/api/panel').then((r) => r.json()).catch(() => P.server);
-  refresh('print', 'cover');
+  refresh('print');
 }
 
-const ALL = ['people', 'print', 'cover'];
+const ALL = ['people', 'print'];
 
 function build() {
   root = h('div', { id: 'dash', role: 'dialog', 'aria-label': 'Panel', 'aria-hidden': 'true' },
@@ -220,8 +206,7 @@ function build() {
       h('div.p-row',
         h('section.p-card.p-live',
           h('div', { id: 'people', onclick: (e) => { const r = e.target.closest('[data-page]'); if (r) openPage(r.dataset.page); } }),
-          h('div.p-strip', { id: 'admin-controls', hidden: true },
-            h('div.p-admin-bar', h('div', { id: 'cover-admin' }))),
+          h('div.p-strip'),
         ),
         h('section.p-card.p-you', h('div', { id: 'you' })),
       ),
@@ -229,8 +214,7 @@ function build() {
     ),
   );
   document.body.append(root);
-  emit(ctx.reg, 'panel', $('.p-main'), $('#admin-controls'));
-  ctx.api.on('disconnect', () => { $('#admin-controls').hidden = true; });
+  emit(ctx.reg, 'panel', $('.p-main'), $('.p-strip'));
   // blend in one after the other, like a tracklist
   [...root.querySelectorAll('.p-card')].forEach((c, i) => c.style.setProperty('--i', i));
   // Tab opens and closes it (not while typing in a field, where it moves focus as usual)
@@ -284,7 +268,7 @@ function build() {
   };
   addEventListener('resize', fitStage);
   root.fitStage = fitStage;
-  onSettingsChange(() => { if (isOpen) { renderYou(); refresh('people', 'cover'); } });
+  onSettingsChange(() => { if (isOpen) { renderYou(); refresh('people'); } });
   setInterval(() => refresh('people'), 10000);
 }
 
@@ -334,9 +318,6 @@ export const panelOpen = () => isOpen;
 export function panelMessage(msg) {
   switch (msg.t) {
     case 'hello':
-      $('#admin-controls').hidden = !ctx.api.admin;
-      refresh(...ALL);
-      break;
     case 'nack':
       refresh(...ALL);
       break;
@@ -352,10 +333,6 @@ export function panelMessage(msg) {
       break;
     case 'printed':
       if (isOpen) loadServer();
-      break;
-    case 'cover':
-      if (P.server) P.server.coverLocked = msg.locked;
-      refresh('cover');
       break;
   }
 }

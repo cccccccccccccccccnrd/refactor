@@ -1,37 +1,32 @@
 # Bots
 
-## Local controls
+## Run your own bots
 
-Open [the panel](http://localhost:8040/#panel) directly on the machine running the editor. Anyone connected directly over loopback can use the controls below the people list. A username doesn't grant access. Remote and proxied connections can see bots but can't manage them or change the cover lock.
+Open the panel and look below the people list. Everyone gets the same controls, including people connecting from another machine.
 
-- **start bots** starts ten. **+** starts one or adds one. **−** removes one down to a single bot. **stop N bots** stops the group.
-- **lock cover / unlock cover** switches the two-person cover rule. This setting persists independently of the bots.
+1. Choose **script**. The [presets](../src/editor/plugins/bots/personalities.js) are **writer** (text), **designer** (shapes and images) and **lurker** (watching and following). Choose **custom** for a short example.
+2. Click **edit** to change the selected JavaScript. **save** keeps that script in this browser. Each choice has its own saved draft.
+3. Press **+** once or twice. Both bots run independent copies of the same script. **−** stops the most recently added bot. The number between the buttons counts only your bots.
 
-The group keeps running after you close the tab, until stopped or the plugin or server reloads. One scripted bot can run alongside it, with a combined limit of 24 per zine.
+Switching scripts or saving changes restarts your existing bots with the new code. Everyone else keeps running their own scripts. A participant is one connected editor tab, not a display name. Each connection can have two bots, up to 24 across the server.
 
-The group uses three [personalities](../src/editor/plugins/bots/personalities.js): **writer** favours text, **designer** favours images and shapes, and **lurker** mostly watches and follows people. Group and scripted bots share names: lilnet, twin, snuk, maci, guapi, emoxy, anti, gumo, e2, swamp, arr, then variants ending in 161, 17 or 1337.
+Bots' work is shared and printable. Closing the tab or disconnecting stops your bots. Stopping removes untouched work but keeps objects people edited and spreads with other people's content. An abrupt server crash can leave items behind.
 
-## Run a script
+## Write a script
 
-In the local editor tab, open the browser's developer console and run:
-
-```js
-zine.bots.start(`
-  await bot.followSomeone();
-  await bot.look();
-  await bot.write('hello congress');
-  await bot.sleep(2000);
-  await bot.drag();
-`);
-```
-
-The script is a string containing the body of an async function (1–8192 characters). **Await one action at a time.** When the script finishes, its work stays visible. To cancel it or clear its work before starting another, run this in the same tab:
+Paste this into **edit** for a short example:
 
 ```js
-zine.bots.stop();
+await bot.followSomeone();
+await bot.look();
+await bot.write('hello congress');
+await bot.sleep(2000);
+await bot.drag();
 ```
 
-Closing the tab or disconnecting also stops the scripted bot, not the group. Bot work is shared and printable. Stopping removes untouched work, but keeps objects people edited and spreads with other people's content. An abrupt server crash can leave items behind.
+The script is the body of an async function (1–8192 characters). **Await one action at a time.** When a script finishes, its work stays visible until you stop the bot. Use a loop to keep it going.
+
+From the browser console, `zine.bots.start()` starts one copy of the selected script. You can also pass a script string when no bots are running, e.g. `zine.bots.start("await bot.look()")`. Call `zine.bots.start()` again to run a second copy, or `zine.bots.stop()` to stop both.
 
 ## Actions
 

@@ -19,7 +19,6 @@ function setup(t) {
   }
   const unload = bots({
     name: 'bots',
-    broadcast() {},
     zines: { get: () => z },
     apply: (_, op) => apply(op, { plugin: 'bots' }),
     on: (name, fn) => { hooks[name] = fn; },
@@ -30,44 +29,62 @@ function setup(t) {
       return { id, update(p) { moves.push(p); Object.assign(presence, p); }, leave: () => peers.delete(id) };
     },
   });
-  async function send(id, action, name, arg) {
+  async function send(id, action, name, arg, run = 1) {
     let response;
     const client = { id, admin: id !== 'remote', name: 'cnrd', reply: (r) => { response = r; } };
-    await hooks.message(z.id, { action, name, arg, command: name }, client);
+    await hooks.message(z.id, { action, name, arg, run }, client);
+    if (response) assert.equal(response.run, run);
     return response;
   }
   const call = (name, arg) => send('a', 'call', name, arg);
   return { z, send, peers, moves, ops, apply, sleep, call, unload, disconnect: (id) => hooks.disconnect(z.id, { id }) };
 }
 
-test('local controls manage a shared group, using the original names and limits', async (t) => {
-  const { send, peers, disconnect, unload } = setup(t);
-  t.mock.method(BotActions.prototype, 'run', async () => {});
-  assert.ok((await send('remote', 'start')).error);
-  assert.ok((await send('remote', 'group', 'start')).error);
-  assert.equal(peers.size, 0);
-  await send('a', 'group', 'start');
-  disconnect('a');
-  await send('remote', 'group', 'stop');
-  assert.equal(peers.size, 10);
-  const runner = await send('b', 'start');
-  assert.ok(runner.started);
-  const names = () => [...peers.values()].map((p) => p.name);
-  assert.deepEqual(names().sort(), ['lilnet', 'twin', 'snuk', 'maci', 'guapi', 'emoxy', 'anti', 'gumo', 'e2', 'swamp', 'arr'].sort());
-  assert.ok((await send('a', 'start')).error);
-  for (let i = 0; i < 15; i++) await send('b', 'group', 'add');
-  assert.equal(new Set(names()).size, 24);
-  assert.equal(names().filter((n) => /(?:161|17|1337)$/.test(n)).length, 13);
-  await send('b', 'group', 'remove');
-  assert.equal(peers.size, 23);
-  await send('b', 'group', 'stop');
-  assert.deepEqual(names(), [runner.name]);
-  disconnect('b');
-  assert.equal(peers.size, 0);
-  await send('a', 'group', 'add');
-  assert.equal(peers.size, 1);
+test('each connection controls its own two bots, even with matching names and run IDs', async (t) => {
+  const { send, peers, disconnect, unload, z } = setup(t);
+  const start = (id, run) => send(id, 'start', null, null, run);
+  for (const id of ['remote', 'a']) {
+    assert.ok((await start(id, 1)).started);
+    assert.ok((await start(id, 2)).started);
+    assert.ok((await start(id, 3)).error);
+  }
+  assert.equal(peers.size, 4);
+  assert.equal(await send('b', 'call', 'write', 'not mine'), undefined);
+  await send('b', 'stop');
+  assert.equal(peers.size, 4);
+  assert.ok((await send('remote', 'call', 'write', 'first')).done);
+  assert.ok((await send('remote', 'call', 'write', 'second', 2)).done);
+  await send('remote', 'stop');
+  assert.deepEqual(z.pages.flatMap((p) => p.elements.map((el) => el.props.text)), ['second']);
+  disconnect('remote');
+  assert.equal(peers.size, 2);
+  assert.equal(z.pages.length, 2);
   unload();
   assert.equal(peers.size, 0);
+});
+
+test('a human edit keeps a shared spread after its creator has left', async (t) => {
+  const { z, send, apply, disconnect } = setup(t);
+  for (const owner of ['a', 'b']) {
+    await send(owner, 'start');
+    await send(owner, 'call', 'stamp', { x: 5, y: 5, text: owner });
+  }
+  disconnect('a');
+  const page = z.pages[2];
+  apply({ t: 'el.update', page: page.id, id: page.elements[0].id, patch: { props: { text: 'keep' } } });
+  disconnect('b');
+  assert.equal(z.pages.length, 4);
+  assert.equal(z.pages[2].elements[0].props.text, 'keep');
+});
+
+test('the shared name pool remains bounded and releases slots on disconnect', async (t) => {
+  const { send, peers, disconnect, unload } = setup(t);
+  for (let i = 0; i < 24; i++) assert.ok((await send(i, 'start')).started);
+  assert.equal(new Set([...peers.values()].map((p) => p.name)).size, 24);
+  assert.ok((await send(24, 'start')).error);
+  disconnect(0);
+  assert.ok((await send(24, 'start')).started);
+  unload();
 });
 
 test('glide, live typing, dragging and cleanup use normal document operations', async (t) => {
