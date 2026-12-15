@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none'">
+<script>
+// Only the worker parses user code. The blob inherits the opaque frame's network restrictions.
+function run(script, methods) {
+  const bot = {};
+  let waiting;
+  function call(name, arg) {
+    if (waiting) throw new Error('Await each bot action before starting another.');
+    return new Promise((resolve) => {
+      waiting = resolve;
+      postMessage(JSON.stringify({ name, arg }));
+    });
+  }
+  for (const name of methods) bot[name] = () => call(name);
+  bot.followSomeone = bot.follow;
+  bot.sleep = (ms) => call('sleep', ms);
+  bot.write = (text) => call('write', text);
+  bot.stamp = (options) => call('stamp', options);
+  bot.choose = (weights) => {
+    const entries = Object.entries(weights).filter(([name, weight]) => methods.includes(name) && Number.isFinite(weight) && weight > 0);
+    let r = Math.random() * entries.reduce((sum, [, w]) => sum + w, 0);
+    for (const [name, w] of entries) if ((r -= w) < 0) return call(name);
+    throw new Error('Give at least one action a positive weight.');
+  };
+  onmessage = ({ data }) => {
+    Object.assign(bot, data);
+    if (waiting) {
+      const resolve = waiting;
+      waiting = null;
+      resolve();
+    } else {
+      script(bot).then(() => {
+        if (waiting) throw new Error('Remember to await your last action.');
+        postMessage(JSON.stringify({ finished: true }));
+      }).catch((e) => postMessage(JSON.stringify({ error: String(e).slice(0, 200) })));
+    }
+  };
+}
+
+addEventListener('message', (event) => {
+  if (self.origin !== 'null' || event.source !== parent || !event.ports.length) return;
+  const port = event.ports[0];
+  const { script, methods } = event.data;
+  const source = `'use strict'; (${run})(async function (bot) {\n${script}\n}, ${JSON.stringify(methods)});`;
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  const worker = new Worker(url);
+  URL.revokeObjectURL(url);
+  let pending = false;
+  function fail(error) {
+    worker.terminate();
+    port.postMessage({ error });
+    port.close();
+  }
+  worker.onerror = (e) => {
+    e.preventDefault();
+    fail(e.message.slice(0, 200) || 'Bot script failed.');
+  };
+  worker.onmessage = ({ data }) => {
+    if (!pending || typeof data !== 'string' || data.length > 4096) return fail('Return one small action at a time.');
+    pending = false;
+    try { port.postMessage(JSON.parse(data)); }
+    catch { fail('Invalid bot action.'); }
+  };
+  port.onmessage = ({ data }) => {
+    pending = true;
+    worker.postMessage(data);
+  };
+}, { once: true });
+</script>

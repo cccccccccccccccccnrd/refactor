@@ -7,20 +7,16 @@
 //   PRINTER / PRINT / LP_OPTIONS / CHROME_PATH   see server/print.js
 
 import http from 'node:http';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Store, PAGE, newId } from './store.js';
+import { Store, PAGE, MAX_PAGES, newId } from './store.js';
 import { coverIds, touchesCover } from '../public/core.js';
 import { PluginHost } from './plugins.js';
 import { Printer } from './print.js';
-import { MagRenderer } from './mag.js';
 import { startButton } from './button.js';
-import { CursorThemes } from './cursors.js';
-import { HubAuth, loginPage } from './hub-auth.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8040);
@@ -35,49 +31,18 @@ const MAX_UPLOAD = 20 * 1024 * 1024;
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const store = new Store(DATA_DIR);
-const cursors = new CursorThemes(DATA_DIR);
-const hub = new HubAuth(DATA_DIR); // sign in with the 40C3 Hub, when HUB_CLIENT_ID is set
 const rooms = new Map(); // zineId -> Set<client>
 
-// ---------------------------------------------------------------------------
-// Simulation: bots (scripts/sim.mjs) started and stopped from the panel by the admin (SIM_ADMIN, by name)
-
-const SIM_ADMIN = process.env.SIM_ADMIN || 'cnrd';
-let sim = null; // { proc, bots, started, by, stopping }
 // the cover lock (on by default): the admin can switch it off, so anyone can change the cover alone. Kept in data/settings.json
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 let serverSettings = { coverLocked: true };
 try { serverSettings = { ...serverSettings, ...JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) }; } catch { /* defaults */ }
 const saveSettings = () => fs.writeFile(SETTINGS_FILE, JSON.stringify(serverSettings), () => {});
-const simStatus = () => ({ ...(sim ? { running: true, bots: sim.bots, started: sim.started, by: sim.by, stopping: !!sim.stopping } : { running: false }), coverLocked: serverSettings.coverLocked });
-const announceSim = () => { for (const id of rooms.keys()) broadcast(id, { t: 'sim', ...simStatus() }); };
-
-function startSim(by, bots) {
-  if (sim) return;
-  const proc = spawn(process.execPath, [path.join(ROOT, 'scripts', 'sim.mjs'), '--url', `http://127.0.0.1:${PORT}`, '--bots', String(bots)], {
-    stdio: ['ignore', 'inherit', 'inherit'],
-    env: process.env,
-  });
-  sim = { proc, bots, started: Date.now(), by };
-  proc.on('exit', () => {
-    if (sim?.proc === proc) sim = null;
-    announceSim();
-  });
-  console.log(`[sim] ${by} started ${bots} bots`);
-  announceSim();
-}
-
-function stopSim() {
-  if (!sim || sim.stopping) return;
-  sim.stopping = true;
-  sim.proc.kill('SIGINT'); // the bots tidy up what they made, then leave
-  announceSim();
-}
 
 function broadcast(zineId, msg, except) {
   const data = JSON.stringify(msg);
   for (const c of rooms.get(zineId) || []) {
-    if (c !== except && c.ws.readyState === 1) c.ws.send(data);
+    if (c !== except && c.ws?.readyState === 1) c.ws.send(data);
   }
 }
 
@@ -155,7 +120,10 @@ function apply(zineId, op, meta = {}) {
   return out;
 }
 
-const plugins = new PluginHost(PLUGIN_DIR, { store, broadcast, apply });
+const plugins = new PluginHost(PLUGIN_DIR, {
+  store, broadcast, apply, dataDir: DATA_DIR, send, serveFile, createPeer,
+  peers: (zineId) => new Map(Array.from(rooms.get(zineId) || [], (c) => [c.id, c.presence])),
+});
 await plugins.loadAll();
 plugins.watch();
 plugins.on('reload', () => {
@@ -163,7 +131,6 @@ plugins.on('reload', () => {
 });
 
 const printer = new Printer({ dataDir: DATA_DIR, port: PORT, plugins });
-const mag = new MagRenderer({ dataDir: DATA_DIR, port: PORT, chrome: printer.chrome, salt: BUILD }); // pictures of the pages for magazine mode
 
 // ---------------------------------------------------------------------------
 // HTTP
@@ -193,7 +160,7 @@ function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
-function serveFile(res, base, rel, { cache = false } = {}) {
+function serveFile(res, base, rel, { cache = false, name = null } = {}) {
   const file = path.resolve(base, '.' + path.posix.normalize('/' + rel));
   if (!file.startsWith(base + path.sep)) return send(res, 403, { error: 'forbidden' });
   fs.stat(file, (err, st) => {
@@ -203,6 +170,8 @@ function serveFile(res, base, rel, { cache = false } = {}) {
       'content-length': st.size,
       'cache-control': cache ? 'public, max-age=31536000, immutable' : 'no-cache',
       'x-content-type-options': 'nosniff',
+      // shown in the browser, saved under this name
+      ...(name ? { 'content-disposition': `inline; filename="${name}"` } : {}),
     });
     fs.createReadStream(file).pipe(res);
   });
@@ -231,38 +200,26 @@ const readJson = async (req) => JSON.parse((await readBody(req, 1024 * 1024)).to
 const isLocal = (req) =>
   ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) &&
   !req.headers['x-forwarded-for'] && !req.headers.forwarded;
+// Only a direct local editor can administer bots or the cover. Never trust a display name.
+function isAdmin(req) {
+  const { host, origin } = req.headers;
+  return isLocal(req) && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)
+    && (!origin || origin === `http://${host}` || origin === `https://${host}`);
+}
 const cookieKey = (req) => /(?:^|;\s*)zine_key=([^;]+)/.exec(req.headers.cookie || '')?.[1];
 const keyOk = (a) => a && a.length === KEY.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(KEY));
 
 function authorized(req, url) {
-  if (isLocal(req)) return true; // the print box itself (and the bots it runs)
-  if (hub.enabled) return !!hub.userFor(req);
+  if (isLocal(req)) return true; // the print box itself
   if (!KEY) return true;
   return keyOk(cookieKey(req)) || keyOk(url.searchParams.get('key'));
 }
-// what the sign-in page needs before anyone is signed in
-const OPEN_PATHS = /^\/(auth\/(login|callback|logout)|style\.css|fonts\/[\w.-]+|plugins\/comic-code\/files\/[\w.-]+|favicon\.\w+)$/;
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   try {
-    if (hub.enabled && OPEN_PATHS.test(p)) {
-      try {
-        if (p === '/auth/login') return await hub.login(req, res, url);
-        if (p === '/auth/callback') return await hub.callback(req, res, url);
-      } catch (e) {
-        console.warn(`[auth] ${e.message}`);
-        const msg = String(e.message).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-        return send(res, e.status || 502, `<!doctype html><meta name=viewport content="width=device-width"><link rel=stylesheet href=/style.css><body style="display:grid;place-items:center;min-height:100vh;overflow:auto"><p style="max-width:360px;text-align:center;line-height:1.6">${msg}<br><br><a href="/auth/login">Try again</a></p>`, 'text/html; charset=utf-8');
-      }
-      if (p === '/auth/logout') return hub.logout(req, res);
-    } else if (hub.enabled && !authorized(req, url)) {
-      if (p.startsWith('/api/') || p === '/ws') return send(res, 401, { error: 'sign in with the Hub first' });
-      return send(res, 200, loginPage(p + url.search), 'text/html; charset=utf-8');
-    }
-    if (p === '/api/me') return send(res, 200, { auth: hub.enabled ? 'hub' : KEY ? 'key' : 'open', user: hub.userFor(req) });
-    if (!hub.enabled && !authorized(req, url)) {
+    if (!authorized(req, url)) {
       return send(res, 401, '<!doctype html><meta name=viewport content="width=device-width"><body style="font:16px monospace;padding:2em">Ask the refactor crew for the link with the key.</body>', 'text/html; charset=utf-8');
     }
     if (KEY && url.searchParams.get('key') && keyOk(url.searchParams.get('key'))) {
@@ -274,66 +231,39 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/plugins') return send(res, 200, plugins.manifest());
 
     if (p === '/api/zines' && req.method === 'GET') return send(res, 200, store.list());
-    // cursor themes from the rw-designer.com library (see server/cursors.js)
-    if (p === '/api/cursors/library' && req.method === 'GET') {
-      try {
-        return send(res, 200, await cursors.library({ page: Number(url.searchParams.get('page')) || 0, search: url.searchParams.get('search') || '' }));
-      } catch (e) {
-        return send(res, 502, { error: `cursor library not reachable: ${e.message}` });
-      }
-    }
-    if (p === '/api/cursors/installed' && req.method === 'GET') return send(res, 200, cursors.installed());
-    let cm;
-    if ((cm = /^\/api\/cursors\/teaser\/([\w-]+)\.png$/.exec(p))) {
-      try {
-        return serveFile(res, cursors.dir, path.relative(cursors.dir, await cursors.teaser(cm[1])), { cache: true });
-      } catch (e) {
-        return send(res, 404, { error: e.message });
-      }
-    }
-    if ((cm = /^\/api\/cursors\/set\/([\w-]+)$/.exec(p)) && req.method === 'GET') {
-      try {
-        return send(res, 200, await cursors.theme(cm[1]));
-      } catch (e) {
-        return send(res, 502, { error: e.message });
-      }
-    }
     // for the panel: recent activity, the print log and how printing is set up
     if (p === '/api/panel' && req.method === 'GET') {
       const z = store.list().find((x) => !x.archived) || store.list()[0];
-      return send(res, 200, { activity: (z && activity.get(z.id)) || [], prints: printLog.slice(-50), printer: printer.status(), copies: Number(process.env.PRINT_COPIES) || 1, sim: simStatus(), simAdmin: SIM_ADMIN });
+      return send(res, 200, { activity: (z && activity.get(z.id)) || [], prints: printLog.slice(-50), printer: printer.status(), copies: Number(process.env.PRINT_COPIES) || 1, maxPages: MAX_PAGES, coverLocked: serverSettings.coverLocked });
     }
-    if (p === '/api/sim' && req.method === 'POST') {
+    if (p === '/api/cover' && req.method === 'POST') {
+      if (!isAdmin(req)) return send(res, 403, { error: 'cover controls are local only' });
       const body = await readJson(req);
-      // with Hub sign-in the name is checked by the Hub; without it, it's whatever people call themselves
-      const who = hub.enabled ? hub.userFor(req)?.username : body.name;
-      if (who !== SIM_ADMIN) return send(res, 403, { error: 'only the admin can run the simulation' });
-      body.name = who;
-      if (body.action === 'start') startSim(body.name, Math.max(1, Math.min(16, Number(body.bots) || 10)));
-      else if (body.action === 'stop') stopSim();
-      else if (body.action === 'lock' || body.action === 'unlock') {
-        serverSettings.coverLocked = body.action === 'lock';
-        saveSettings();
-        for (const id of rooms.keys()) broadcast(id, { t: 'cover', locked: serverSettings.coverLocked });
-        announceSim();
-      }
-      return send(res, 200, simStatus());
+      if (typeof body.locked !== 'boolean') return send(res, 400, { error: 'expected locked' });
+      serverSettings.coverLocked = body.locked;
+      saveSettings();
+      for (const id of rooms.keys()) broadcast(id, { t: 'cover', locked: body.locked });
+      return send(res, 200, { locked: body.locked });
     }
     let m;
     if ((m = /^\/api\/zines\/([\w-]+)$/.exec(p)) && req.method === 'GET') {
       const z = store.get(m[1]);
       return z ? send(res, 200, z) : send(res, 404, { error: 'no such zine' });
     }
-    // magazine mode: how far the pages' render is ({ done, total }, or null when nothing is rendering)
-    if ((m = /^\/api\/mag\/([\w-]+)\/progress$/.exec(p)) && req.method === 'GET') return send(res, 200, mag.progress.get(m[1]) || null);
-    // magazine mode: every page as a picture (rendered once per version of the zine, see server/mag.js)
-    if ((m = /^\/api\/mag\/([\w-]+)$/.exec(p)) && req.method === 'GET') {
+    // the print file without printing it: the PDF exactly as it would go to the printer (the panel's File button)
+    // the name is in the URL, since that's what the browser's PDF viewer shows: /api/pdf/<zine>/refactor-<unix time>.pdf
+    if ((m = /^\/api\/pdf\/([\w-]+)\.pdf$/.exec(p)) && req.method === 'GET') {
+      res.writeHead(302, { location: `/api/pdf/${m[1]}/refactor-${Math.floor(Date.now() / 1000)}.pdf` });
+      return res.end();
+    }
+    if ((m = /^\/api\/pdf\/([\w-]+)\/(refactor-\d+\.pdf)$/.exec(p)) && req.method === 'GET') {
       const z = store.get(m[1]);
       if (!z) return send(res, 404, { error: 'no such zine' });
       try {
-        return send(res, 200, await mag.get(z));
+        const file = await printer.preview(z);
+        return serveFile(res, printer.outDir, path.relative(printer.outDir, file), { name: m[2] });
       } catch (e) {
-        console.warn(`[mag] ${e.message}`);
+        console.warn(`[print] preview: ${e.message}`);
         return send(res, 503, { error: e.message });
       }
     }
@@ -354,17 +284,14 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
       return send(res, 201, { url: `/uploads/${name}` });
     }
-    if (p.startsWith('/api/p/')) {
-      const r = plugins.findRoute(req.method, p);
-      if (r) return await r.handler(req, res, url);
-      return send(res, 404, { error: 'no such plugin route' });
-    }
+    const route = plugins.findRoute(req.method, p);
+    if (route) return await route.handler(req, res, url);
+    if (p.startsWith('/api/p/')) return send(res, 404, { error: 'no such plugin route' });
 
     // --- files
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method not allowed' });
     if (p.startsWith('/uploads/')) return serveFile(res, UPLOAD_DIR, p.slice(9), { cache: true });
     if (p.startsWith('/prints/')) return serveFile(res, printer.outDir, p.slice(8));
-    if (p.startsWith('/api/mag/files/')) return serveFile(res, mag.dir, p.slice(15), { cache: true });
     if (p.startsWith('/plugins/')) {
       // never serve server-side plugin code
       if (/(^|\/)(server\.js|\.)/.test(p.slice(9))) return send(res, 404, { error: 'not found' });
@@ -375,7 +302,6 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(302, { location: '/#panel' });
       return res.end();
     }
-    if (p.startsWith('/cursor-themes/')) return serveFile(res, cursors.dir, p.slice(15), { cache: true });
     return serveFile(res, PUBLIC_DIR, p === '/' ? 'index.html' : p.slice(1));
   } catch (e) {
     if (!res.headersSent) send(res, e.status || 400, { error: e.message });
@@ -397,16 +323,38 @@ server.on('upgrade', (req, socket, head) => {
   wss.handleUpgrade(req, socket, head, (ws) => connect(ws, url.searchParams.get('zine'), req));
 });
 
-function connect(ws, zineId, req) {
-  const client = { id: newId(6), ws, zineId, presence: {}, user: hub.userFor(req) };
+function join(zineId, ws) {
+  const client = { id: newId(12), ws, presence: {} };
   if (!rooms.has(zineId)) rooms.set(zineId, new Set());
   const room = rooms.get(zineId);
   room.add(client);
+  const update = (p) => {
+    Object.assign(client.presence, p);
+    broadcast(zineId, { t: 'presence', id: client.id, p }, client);
+  };
+  const leave = () => {
+    if (!room.delete(client)) return;
+    if (room.size === 0) rooms.delete(zineId);
+    broadcast(zineId, { t: 'leave', id: client.id });
+  };
+  return { client, room, update, leave };
+}
+
+function createPeer(zineId, presence) {
+  const { client, update, leave } = join(zineId);
+  update({ ...presence, virtual: true });
+  return { id: client.id, update, leave };
+}
+
+function connect(ws, zineId, req) {
+  const { client, room, update, leave } = join(zineId, ws);
+  const admin = isAdmin(req);
+  const info = () => ({ ...client.presence, id: client.id, admin });
 
   ws.send(
     JSON.stringify({
       t: 'hello',
-      id: client.id,
+      id: client.id, admin,
       zine: store.get(zineId),
       peers: [...room].filter((c) => c !== client).map((c) => ({ id: c.id, ...c.presence })),
       plugins: plugins.version,
@@ -417,6 +365,7 @@ function connect(ws, zineId, req) {
     }),
   );
 
+  plugins.hook('connect', zineId, info());
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
 
@@ -427,6 +376,7 @@ function connect(ws, zineId, req) {
     } catch {
       return;
     }
+    if (!msg || typeof msg !== 'object') return;
     switch (msg.t) {
       case 'op':
         try {
@@ -435,7 +385,7 @@ function connect(ws, zineId, req) {
           const z = store.get(zineId);
           if (serverSettings.coverLocked && z && msg.op && touchesCover(z, msg.op) && !client.presence.drag) {
             const cover = coverIds(z);
-            const company = [...(rooms.get(zineId) || [])].some((c) => c !== client && !c.presence.away && cover.includes(c.presence.cursor?.page));
+            const company = [...(rooms.get(zineId) || [])].some((c) => c.ws && c !== client && !c.presence.away && cover.includes(c.presence.cursor?.page));
             if (!company) throw new Error('the cover is locked: it takes two');
           }
           apply(zineId, msg.op, { from: client.id, seq: msg.seq, name: client.presence.name });
@@ -448,27 +398,29 @@ function connect(ws, zineId, req) {
         const pr = msg.p && typeof msg.p === 'object' ? msg.p : {};
         // keep presence small and boring
         const clean = {};
-        for (const k of ['name', 'color', 'page', 'cursor', 'sel', 'editing', 'view', 'cur', 'away', 'drag']) if (k in pr) clean[k] = pr[k];
+        for (const k of ['name', 'color', 'page', 'cursor', 'sel', 'editing', 'view', 'away', 'drag']) if (k in pr) clean[k] = pr[k];
         if ('away' in clean) clean.away = clean.away === true;
         if ('drag' in clean) clean.drag = clean.drag === true;
-        if ('cur' in clean && !(typeof clean.cur === 'string' && /^[\w-]{1,80}$/.test(clean.cur))) clean.cur = null;
-        if (client.user) clean.name = client.user.username; // signed in with the Hub: that's who they are
+        plugins.cleanPresence(pr, clean);
         if (typeof clean.name === 'string') clean.name = clean.name.slice(0, 32);
         if (JSON.stringify(clean).length > 2000) break;
-        Object.assign(client.presence, clean);
-        broadcast(zineId, { t: 'presence', id: client.id, p: clean }, client);
+        update(clean);
         break;
       }
       case 'plugin':
-        if (typeof msg.plugin === 'string') plugins.hookMessage(zineId, msg.plugin, msg.data, { id: client.id, ...client.presence });
+        if (typeof msg.plugin === 'string') plugins.hookMessage(zineId, msg.plugin, msg.data, {
+          ...info(),
+          reply(data) {
+            if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'plugin', plugin: msg.plugin, data }));
+          },
+        });
         break;
     }
   });
 
   ws.on('close', () => {
-    room.delete(client);
-    if (room.size === 0) rooms.delete(zineId);
-    broadcast(zineId, { t: 'leave', id: client.id });
+    leave();
+    plugins.hook('disconnect', zineId, info());
   });
 }
 
@@ -484,15 +436,9 @@ setInterval(() => {
 }, 20000).unref();
 
 const shutdown = () => {
-  const done = () => {
-    store.flush();
-    process.exit(0);
-  };
-  if (!sim) return done();
-  // let the bots clean up first (they need the server for that), but don't wait forever
-  sim.proc.once('exit', () => setTimeout(done, 300));
-  stopSim();
-  setTimeout(done, 4000).unref();
+  plugins.unloadAll();
+  store.flush();
+  process.exit(0);
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

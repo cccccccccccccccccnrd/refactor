@@ -250,3 +250,36 @@ export class CursorThemes {
     return fs.readdirSync(this.dir).filter((d) => SLUG.test(d) && fs.existsSync(this.manifestFile(d))).map((d) => JSON.parse(fs.readFileSync(this.manifestFile(d), 'utf8')));
   }
 }
+
+export default function (api) {
+  const cursors = new CursorThemes(api.dataDir);
+  const { send, serveFile } = api;
+  api.presenceField('cur', (slug) => typeof slug === 'string' && SLUG.test(slug) ? slug : null);
+
+  // Keep the URLs in installed manifests and the standalone simulator working.
+  api.route('GET', /^\/api\/cursors\/library$/, async (req, res, url) => {
+    try {
+      return send(res, 200, await cursors.library({ page: Number(url.searchParams.get('page')) || 0, search: url.searchParams.get('search') || '' }));
+    } catch (e) {
+      return send(res, 502, { error: 'cursor library not reachable: ' + e.message });
+    }
+  });
+  api.route('GET', /^\/api\/cursors\/installed$/, (req, res) => send(res, 200, cursors.installed()));
+  api.route('GET', /^\/api\/cursors\/teaser\/[\w-]+\.png$/, async (req, res, url) => {
+    try {
+      const file = await cursors.teaser(path.basename(url.pathname, '.png'));
+      return serveFile(res, cursors.dir, path.relative(cursors.dir, file), { cache: true });
+    } catch (e) {
+      return send(res, 404, { error: e.message });
+    }
+  });
+  api.route('GET', /^\/api\/cursors\/set\/[\w-]+$/, async (req, res, url) => {
+    try {
+      return send(res, 200, await cursors.theme(path.basename(url.pathname)));
+    } catch (e) {
+      return send(res, 502, { error: e.message });
+    }
+  });
+  api.route('GET', /^\/cursor-themes\/[\w-]+\/[\w.-]+$/, (req, res, url) =>
+    serveFile(res, cursors.dir, url.pathname.slice('/cursor-themes/'.length), { cache: true }));
+}

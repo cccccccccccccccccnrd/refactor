@@ -46,11 +46,15 @@ export class PluginHost extends EventEmitter {
     return found;
   }
 
-  async loadAll() {
+  unloadAll() {
     for (const p of this.plugins.values()) this.unload(p);
     this.plugins.clear();
+  }
+
+  async loadAll() {
+    this.unloadAll();
     for (const info of this.scan()) {
-      const p = { ...info, routes: [], hooks: {}, dispose: null, error: null };
+      const p = { ...info, routes: [], hooks: {}, fields: new Map(), dispose: null, error: null };
       this.plugins.set(info.name, p);
       if (info.serverFile) await this.loadServer(p);
     }
@@ -85,6 +89,12 @@ export class PluginHost extends EventEmitter {
     return {
       name: p.name,
       dir: path.dirname(p.serverFile),
+      dataDir: host.core.dataDir,
+      createPeer: host.core.createPeer,
+      peers: host.core.peers,
+      send: host.core.send,
+      serveFile: host.core.serveFile,
+      presenceField: (key, clean) => p.fields.set(key, clean),
       log: (...a) => console.log(tag, ...a),
       /** All zines: list(), get(id) */
       zines: {
@@ -95,14 +105,16 @@ export class PluginHost extends EventEmitter {
       apply: (zineId, op) => host.core.apply(zineId, op, { plugin: p.name }),
       /** Send a custom message to every browser on a zine: arrives as zine.on('plugin:<name>', fn) */
       broadcast: (zineId, data) => host.core.broadcast(zineId, { t: 'plugin', plugin: p.name, data }),
-      /** Register an HTTP route under /api/p/<plugin>/... handler(req, res, url) */
+      /** Strings are plugin-relative; regexes match an existing absolute URL. */
       route: (method, subpath, handler) => {
-        p.routes.push({ method: method.toUpperCase(), path: `/api/p/${p.name}${subpath.startsWith('/') ? '' : '/'}${subpath}`, handler });
+        const path = subpath instanceof RegExp ? subpath : `/api/p/${p.name}/${subpath.replace(/^\//, '')}`;
+        p.routes.push({ method: method.toUpperCase(), path, handler });
       },
       /**
        * Hooks:
        *   'op'          (zineId, op, meta)            after an op was applied
-       *   'message'     (zineId, data, client)        custom message from zine.send(data) in the browser
+       *   'connect' / 'disconnect' (zineId, client)   real editor connections
+       *   'message'     (zineId, data, client)        zine.send(name, data); client.reply(data) is private
        *   'beforePrint' (job) => job                  change the print job (e.g. job.lpArgs, job.copies)
        *   'afterPdf'    (job) => job                  job.pdf is a path; you may replace it (imposition, …)
        */
@@ -126,20 +138,33 @@ export class PluginHost extends EventEmitter {
     return args[0];
   }
 
-  hookMessage(zineId, plugin, data, client) {
+  async hookMessage(zineId, plugin, data, client) {
     const p = this.plugins.get(plugin);
     for (const fn of p?.hooks.message || []) {
       try {
-        fn(zineId, data, client);
+        await fn(zineId, data, client);
       } catch (e) {
         console.error(`[plugins] ${plugin} message hook failed:`, e);
       }
     }
   }
 
+  cleanPresence(raw, out) {
+    for (const p of this.plugins.values()) {
+      for (const [key, clean] of p.fields) {
+        if (!Object.hasOwn(raw, key) || Object.hasOwn(out, key)) continue;
+        try { out[key] = clean(raw[key]); }
+        catch (e) { console.error(`[plugins] ${p.name} invalid presence field ${key}:`, e); }
+      }
+    }
+  }
+
   findRoute(method, pathname) {
     for (const p of this.plugins.values()) {
-      for (const r of p.routes) if (r.method === method && r.path === pathname) return r;
+      for (const r of p.routes) {
+        if (r.method !== method) continue;
+        if (r.path instanceof RegExp ? r.path.test(pathname) : r.path === pathname) return r;
+      }
     }
     return null;
   }

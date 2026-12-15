@@ -2,16 +2,15 @@
 // open editor tab (through the storage event).
 
 export const SETTINGS = [
-  { key: 'cursors', label: "Other users' cursors and name tags", type: 'toggle', def: true, kbd: 'y' },
   { key: 'snap', label: 'Snap to edges, centres and margins', type: 'toggle', def: true, hint: 'hold Alt while dragging to skip it once', kbd: 's' },
-  { key: 'margins', label: 'Margin guide', type: 'toggle', def: true, kbd: 'w' },
+  { key: 'margins', label: 'Show margin guides on all pages', type: 'toggle', def: true, kbd: 'w' },
   { key: 'nudge', label: 'Arrow keys move (mm)', type: 'choice', def: 1, options: [[0.5, '0.5'], [1, '1'], [2, '2'], [5, '5']] },
 ];
 
 const KEY = 'refactor:settings';
-const defaults = Object.fromEntries(SETTINGS.map((s) => [s.key, s.def]));
 
 export function loadSettings() {
+  const defaults = Object.fromEntries(SETTINGS.map((s) => [s.key, s.def]));
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
   } catch {

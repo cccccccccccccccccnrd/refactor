@@ -11,8 +11,9 @@ window.zine = api;
 const zine = await fetch(`/api/zines/${encodeURIComponent(q.get('zine'))}`).then((r) => r.json());
 const A7 = (zine.format || 'A7') === 'A7';
 setFormat(zine.format);
-// one page per PDF page: the PDF page is the zine's page size
-document.head.append(h('style', `@page { size: ${A7 ? '74mm 105mm' : '105mm 148mm'}; margin: 0; }`));
+// the PDF page: an A4 sheet in the booklet layout (Chrome's PDF takes the default @page, not the sheets' named
+// one, so A4 has to be the default there), otherwise one zine page per PDF page at the zine's page size
+document.head.append(h('style', `@page { size: ${q.get('layout') === 'booklet' ? '210mm 297mm' : A7 ? '74mm 105mm' : '105mm 148mm'}; margin: 0; }`));
 await loadPlugins(api);
 
 const only = q.get('pages')?.split(',').filter(Boolean);
@@ -87,6 +88,11 @@ if (q.get('layout') === 'booklet') {
 
 // wait for images and fonts so the PDF is complete
 await document.fonts.ready;
-await Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => (img.onload = img.onerror = r)))));
+// wait without taking over img.onload: the image plugin draws its dithered pictures in it, and an image still
+// loading here would otherwise never be drawn (blank in the PDF)
+await Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => {
+  img.addEventListener('load', r, { once: true });
+  img.addEventListener('error', r, { once: true });
+}))));
 document.documentElement.dataset.ready = '1';
 if (q.has('print')) print();

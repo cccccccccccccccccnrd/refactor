@@ -15,11 +15,17 @@
     .sheet { page: booklet; width: 210mm; height: 297mm; display: grid; grid-template-columns: 105mm 105mm; grid-template-rows: 148mm 148mm;
       align-content: center; overflow: hidden; background: #fff; break-after: page; page-break-after: always; }
     .sheet .page { break-after: auto; page-break-after: auto; }
+    /* each sheet a closed box of its own: without it Chrome's PDF splits the turned spreads of the lower half as if
+       they ran on to the next page, and draws them shifted, half hidden or not at all */
+    .sheet { contain: strict; }
     /* A7: four quarters, each holding an A6 spread turned sideways */
     .sheet.a7 { grid-template-columns: 105mm 105mm; grid-template-rows: 148.5mm 148.5mm; align-content: stretch; }
     .quad { position: relative; overflow: hidden; }
-    .quad .sp { position: absolute; left: 50%; top: 50%; width: 148mm; height: 105mm; display: flex; transform: translate(-50%, -50%) rotate(90deg); }
-    .quad .sp.back { transform: translate(-50%, -50%) rotate(-90deg); }
+    /* the spread is laid out against the quarter's right edge and then moved to its middle (148 − 105 = 43 mm, half
+       of it 21.5): laid out centred, the spreads on the right would reach 21.5 mm past the sheet before turning,
+       and Chrome's PDF shrinks the whole sheet to make room for that (to about 67 %) */
+    .quad .sp { position: absolute; right: 0; top: 50%; width: 148mm; height: 105mm; display: flex; transform: translate(21.5mm, -50%) rotate(90deg); }
+    .quad .sp.back { transform: translate(21.5mm, -50%) rotate(-90deg); }
     /* cut marks (see cutMarks in print.js): from 4.5 mm in from the edge, 5 mm long, on the cut lines */
     .sheet { position: relative; }
     .cuts { position: absolute; inset: 0; z-index: 1; pointer-events: none; }

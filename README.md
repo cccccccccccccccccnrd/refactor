@@ -1,32 +1,31 @@
-# refactor
+# refactor — multiplayer zine editor
 
-A multiplayer zine editor for 40c3, and the box that prints the zine.
-
-Everyone edits the same zine live in a browser. The print box is a small computer glued to the side of the paper
-printer: it serves the editor, and one press on its print button renders the zine as it is right then and prints it,
-four A7 zines per A4 sheet set, ready to cut, fold and staple.
-
-```
-src/editor/   the editor: Node server and browser client, no build step (see src/editor/README.md)
-src/host/     the print box's operating system: NixOS for a Radxa ROCK 2F, as a flake (see src/host/README.md)
-hw/           the mount: one 3D-printed part on the printer's side for the host, the display and the buttons (see hw/README.md)
-```
+Make an A7 zine together in your browser. Everyone works on the same pages at once:
+write text, drop in images, move things across the fold and watch other people edit.
+Flip through the shared booklet in 3D before printing.
 
 ## Quick start
+
+With Node.js 20 or newer:
 
 ```sh
 cd src/editor
 npm install
-npm start            # → http://localhost:8040
+npm start
 ```
 
-## The print box
+Open [localhost:8040](http://localhost:8040) and enter a name. To edit together, give
+people on the same network the server's address, for example `http://192.168.1.20:8040`.
+Try it solo by opening a second browser window.
 
-- **Host:** a [Radxa ROCK 2F](https://radxa.com/products/rock2/2f/) running NixOS, booted from a microSD card. It
-  serves the editor publicly on ports 80 and 443 (HTTPS once it has a domain) through Caddy.
-- **Buttons:** four 12 mm push buttons in a tower beside the display, wired to the board's GPIO header. The top
-  one prints.
-- **Display:** a Waveshare 7" HDMI touch display, over the board.
-- **Printer:** any network printer with IPP Everywhere that prints A4 double-sided (the editor was made for an
-  HP LaserJet Pro 3002dw).
-- **Mount:** one part, modelled in FreeCAD and printed on a Bambu Lab X2D, glued to the printer's side.
+**Anyone who can reach the server can edit by default.** Set `REFACTOR_KEY` before
+starting it on a shared network. See [hosting](docs/hosting.md) for access and backups.
+
+## Guides
+
+- [Editing together](src/editor/README.md) — spreads, the cover, shortcuts and live cursors
+- [Plugins](docs/plugins.md) — add an element or extend the editor
+- [Bots](docs/bots.md) — simulate other editors or script a bot
+
+Built for 40c3. The optional [print box](src/host/README.md) and [printer mount](hw/README.md)
+turn one button press into four copies of the zine.

@@ -1,6 +1,5 @@
-// Magazine mode: the finished zine as a stapled booklet in 3D, to flip through. The pictures of the pages
-// come from the server (server/mag.js: the print renderer, so it looks exactly like the print); three.js
-// bends the paper. Loaded only when the mode is first opened.
+// Magazine mode: the finished zine as a stapled booklet in 3D, to flip through. The browser draws the pages
+// itself from the editor's own pages (page-picture.js); three.js bends the paper. Loaded only when the mode is first opened.
 //
 // The booklet: leaves hinged at the spine (x = 0), lying on a table (the y = 0 plane), the spine along z.
 // Leaf k carries page 2k+1 on its front and 2k+2 on its back. At spread s, leaves 0..s-1 lie on the left.
@@ -31,32 +30,22 @@ let M = null; // the open magazine
 export const magOpen = () => !!M;
 
 /** Opens the magazine closed, the front cover up. `live`: the editor's pages, to draw the paper from as they
- *  change ({ node(zineIndex) → its .page, ids() → the zine's page ids }); without it, the server's pictures only. */
-export async function openMag({ zineId, pxPerMm = 96 / 25.4, live = null, onClose }) {
+ *  change ({ node(zineIndex) → its .page, ids() → the zine's page ids, size() → mm }). */
+export function openMag({ pxPerMm = 96 / 25.4, live, onClose }) {
   if (M) return;
-  // the editor may already show the loading screen (while this code loaded): it carries on from there
-  let root = document.querySelector('#mag.pre');
-  if (root) root.classList.remove('pre');
-  else {
-    root = document.createElement('div');
-    root.id = 'mag';
-    root.innerHTML = '<div class="mag-load"><div class="mag-spin"></div><span class="mag-pct">0%</span></div>';
-    document.body.append(root);
-    requestAnimationFrame(() => root.classList.add('in'));
-  }
-  root.insertAdjacentHTML('afterbegin', '<canvas></canvas><div class="mag-cursors"></div>');
-  root.insertAdjacentHTML('beforeend', '<div class="mag-foot"><div class="mag-wheel" role="listbox" aria-label="Spreads"></div></div>');
+  const root = document.createElement('div');
+  root.id = 'mag';
+  root.innerHTML = '<canvas></canvas><div class="mag-overlay"></div><div class="mag-foot"><div class="mag-wheel" role="listbox" aria-label="Spreads"></div></div><div class="mag-error" role="alert"></div>';
+  document.body.append(root);
   document.body.classList.add('mag-open');
-  M = { root, onClose, alive: true, zineId, pxPerMm, live };
+  M = { root, onClose, alive: true, pxPerMm, live };
   try {
-    // the loading screen gets painted first: what follows (3D setup) holds the browser up for a moment
-    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-    await build(M, zineId, 0);
+    build(M);
   } catch (e) {
     console.error(e);
-    root.querySelector('.mag-pct').textContent = `couldn't bind the zine: ${e.message}`;
-    root.querySelector('.mag-spin')?.remove();
+    root.querySelector('.mag-error').textContent = "couldn't bind the zine: " + e.message;
   }
+  root.classList.add('in');
 }
 
 export function closeMag() {
@@ -76,7 +65,6 @@ export function closeMag() {
   m.onClose?.();
 }
 
-/** The zine changed: fetch the pictures again (only changed pages get new ones). */
 /** The editor's zoom changed (−, 1:1, +): the booklet grows or shrinks to match. */
 export function magScale(pxPerMm) {
   if (!M || !(pxPerMm > 0)) return;
@@ -94,12 +82,6 @@ export function magPageChanged(id) {
   M?.pageChanged?.(id);
 }
 
-export function magChanged() {
-  if (!M?.ready) return;
-  clearTimeout(M.refreshTimer);
-  const wait = Math.max(3000, 15000 - (Date.now() - (M.lastRefresh || 0)));
-  M.refreshTimer = setTimeout(() => M?.refresh?.(), wait);
-}
 
 // --- paper grain: a little noise as a bump map, so the light catches the paper
 function grain() {
@@ -119,56 +101,15 @@ function grain() {
   return t;
 }
 
-async function build(m, zineId, startSpread = 0, quick = false) {
+function build(m, startSpread = 0) {
   // a newer build (pages were added or removed) makes this one stop: its timers and pictures quit
   const gen = (m.gen = (m.gen || 0) + 1);
   const alive = () => m.alive && m.gen === gen;
-  // quick: a rebuild after pages came or went (the loading screen is long gone): no waiting for the server's
-  // pictures, the pages it has drawn live already are shown at once and the rest drawn live. Opening, every
-  // page gets the server's picture first (all of them there when the booklet shows), live drawing after that.
-  const opening = !quick;
-  const fast = quick;
-  // loading, in percent: the server rendering the pages (up to 80 %, if it has any to render), then the pictures arriving
-  // The number shown creeps toward the next step while a step takes its time, so it never sits still.
-  const prog = { shown: 0, at: 0, next: 4 };
-  const pct = (at, next = at) => { prog.at = Math.max(prog.at, at); prog.next = Math.max(prog.at, next); };
-  const tick = !opening ? 0 : setInterval(() => {
-    const el = m.root.querySelector('.mag-pct');
-    if (!alive() || !el) return clearInterval(tick);
-    const goal = prog.shown < prog.at ? prog.at : prog.at + (prog.next - prog.at) * 0.9;
-    // behind: catch up (quickly once everything is there); else creep toward the next step
-    const catchUp = prog.done ? Math.max(4, (prog.at - prog.shown) * 0.5) : Math.max(1, (prog.at - prog.shown) * 0.35);
-    prog.shown += prog.shown < prog.at ? catchUp : (goal - prog.shown) * 0.02;
-    prog.shown = Math.min(prog.shown, 100);
-    el.textContent = `${Math.floor(prog.shown)}%`;
-    // all there and the number has reached 100 %: show it a moment, then the booklet
-    if (prog.done && prog.shown >= 100) {
-      clearInterval(tick);
-      setTimeout(() => m.root.querySelector('.mag-load')?.classList.add('gone'), 180);
-    }
-  }, 40);
-  m.tick = tick;
-  let rendering = false;
-  // quick: the live editor already has every page, so no waiting for the server's pictures (see rebind)
-  const poll = fast ? 0 : setInterval(async () => {
-    const p = await fetch(`/api/mag/${encodeURIComponent(zineId)}/progress`).then((r) => r.json()).catch(() => null);
-    if (p?.total && alive()) { rendering = true; pct((80 * p.done) / p.total, (80 * (p.done + 1)) / p.total); }
-  }, 250);
-  let man;
-  if (fast) man = { ...(m.size || m.live.size()), pages: m.live.ids().map(() => null) };
-  else {
-    const r = await fetch(`/api/mag/${encodeURIComponent(zineId)}`).finally(() => clearInterval(poll));
-    pct(rendering ? 80 : 0);
-    man = await r.json();
-    if (!r.ok) throw new Error(man.error || r.status);
-  }
-  if (!alive()) return;
-  const W = man.w, H = man.h;
-  m.size = { w: W, h: H };
-  const n = bookletPages(man.pages.length);
-  // booklet page b shows zine page order[b - 1]: the front cover, the inside in order, the back cover (page 2)
-  let order = readingOrder(man.pages.length);
-  const urlAt = (pages, b) => (order[b - 1] == null ? null : pages[order[b - 1]]);
+  const opening = !m.renderer;
+  const { w: W, h: H } = m.live.size();
+  const ids = m.live.ids();
+  const n = bookletPages(ids.length);
+  let order = readingOrder(ids.length);
   const L = n / 2; // leaves
   let needed = true; // a frame is already asked for (see need); true until the scene is ready to draw
 
@@ -208,7 +149,6 @@ async function build(m, zineId, startSpread = 0, quick = false) {
 
   // --- the leaves
   const bump = grain();
-  const loader = new THREE.TextureLoader();
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   // every page starts with a white picture: its shader is then the one it keeps (compiled ahead, see below)
   const white = document.createElement('canvas');
@@ -247,7 +187,7 @@ async function build(m, zineId, startSpread = 0, quick = false) {
 
   // the staples go through every sheet: each page shows the holes at the fold, with a glint of the leg in them.
   // Drawn onto the page's picture; the fold is the picture's left edge on a right-hand page, its right edge on a left one.
-  const PX = 11.34; // picture pixels per mm (the server renders at 3× 96 dpi)
+  const PX = 11.34; // picture pixels per mm, for a blank page (3× 96 dpi)
   function punched(img, p) {
     const c = document.createElement('canvas');
     c.width = img ? img.width : Math.round(W * PX);
@@ -298,69 +238,26 @@ async function build(m, zineId, startSpread = 0, quick = false) {
   const show = (mat, tex) => { if (mat.map !== blank) mat.map?.dispose(); mat.map = tex; mat.needsUpdate = true; disposables.push(tex); need(); };
 
   // pictures: page p (1-based) is on leaf floor((p-1)/2), front if odd. Blank pages (padding) stay white.
-  const urls = [];
-  const setPicture = (p, url, onShown) => {
-    if (urls[p] === url) return;
-    // the zine page it is of: kept for a rebuild (pages added or removed), which shows it again at once
-    const pid = m.live && order[p - 1] != null ? m.live.ids()[order[p - 1]] : null;
-    urls[p] = url;
-    const leaf = leaves[Math.floor((p - 1) / 2)];
-    const mat = p % 2 ? leaf.front.material : leaf.back.material;
-    if (!url) return show(mat, punched(null, p));
-    // every picture counts for the loading percentage once it's done, however it ended (loaded, failed, or
-    // replaced by a newer one meanwhile), so the loading screen never waits on one that won't come
-    const done = () => { m.loaded = (m.loaded || 0) + 1; };
-    loader.load(url, (tex) => {
-      done();
-      if (!alive() || urls[p] !== url) return tex.dispose();
-      show(mat, punched(tex.image, p));
-      if (pid && !m.pics?.has(pid)) (m.pics ||= new Map()).set(pid, tex.image);
-      tex.dispose();
-      onShown?.();
-    }, undefined, done);
-  };
-  for (let b = 1; b <= n; b++) setPicture(b, urlAt(man.pages, b));
-  // pages already drawn live (before pages were added or removed): shown at once, at their new places
-  m.pics ||= new Map(); // zine page id -> its last picture (drawn live, or the server's)
-  // which zine page each booklet page shows now (null: blank): live drawing redraws only what changed, as a
-  // redraw of an unchanged page would swap a picture for a near-identical one, and that shows as a flicker
-  const showing = [];
+  m.pics ||= new Map(); // zine page id -> its last picture
+  const showing = []; // undefined: not drawn yet, null: blank
   const wantAt = (b, ids) => (order[b - 1] == null ? null : ids[order[b - 1]]);
-  if (m.live) {
-    const ids = m.live.ids();
-    for (let b = 1; b <= n; b++) {
-      const id = wantAt(b, ids);
-      if (!fast || id == null) showing[b] = id; // the server's pictures are of the zine as it is now
-      const pic = id == null ? null : m.pics.get(id);
-      if (!pic) continue;
-      showing[b] = id;
-      urls[b] = 'live';
-      const leaf = leaves[Math.floor((b - 1) / 2)];
-      show(b % 2 ? leaf.front.material : leaf.back.material, punched(pic, b));
-    }
+  for (let b = 1; b <= n; b++) {
+    const id = wantAt(b, ids);
+    const pic = m.pics.get(id);
+    if (id == null || pic) showing[b] = id;
+    const leaf = leaves[Math.floor((b - 1) / 2)];
+    show(b % 2 ? leaf.front.material : leaf.back.material, punched(pic || null, b));
   }
   // pages added or removed: bind it again, at the same spread (or the nearest)
-  const rebind = (fast) => {
+  const rebind = () => {
     const at = spread;
     m.gen++; // the old build stops here
     m.cleanup?.(); cancelAnimationFrame(m.raf); renderer.dispose(); disposables.forEach((d) => d.dispose());
     canvas.replaceWith(canvas.cloneNode()); // a fresh canvas: no old listeners on it
-    return build(m, zineId, at, fast);
+    return build(m, at);
   };
-  m.refresh = async () => {
-    m.lastRefresh = Date.now();
-    const r = await fetch(`/api/mag/${encodeURIComponent(zineId)}`).catch(() => null);
-    const next = r?.ok ? await r.json() : null;
-    if (!alive() || !next || lp.on) return; // live: the editor's pages draw the paper (see m.pageChanged)
-    if (bookletPages(next.pages.length) !== n) return rebind(false);
-    order = readingOrder(next.pages.length);
-    for (let b = 1; b <= n; b++) setPicture(b, urlAt(next.pages, b));
-  };
-  m.lastRefresh = Date.now();
-
-  // --- live: the paper drawn from the editor's own pages, as people change them (see page-picture.js). The
-  // server's pictures are the first look; then every page is drawn live, the open spread first, and again
-  // whenever it changes. Should the browser refuse to draw pages this way, the server's pictures stay.
+  // --- live: the paper drawn from the editor's own pages, as people change them (see page-picture.js):
+  // the open spread first, then the rest, and again whenever a page changes
   const lp = { on: !!m.live, dirty: new Set(), busy: false, failed: 0, last: new Map(), end: 0, cost: 60 };
   const GAP = 700; // ms: one page isn't drawn again sooner than this
   const near = () => { const l = spread * 2, r = l + 1; return [l, r, l - 1, r + 1, l - 2, r + 2].filter((b) => b >= 1 && b <= n); };
@@ -378,7 +275,7 @@ async function build(m, zineId, startSpread = 0, quick = false) {
       m.restructT = setTimeout(() => {
         if (!alive() || !lp.on) return;
         const count = m.live.ids().length;
-        if (bookletPages(count) !== n) return rebind(true);
+        if (bookletPages(count) !== n) return rebind();
         order = readingOrder(count);
         where();
         lp.stale();
@@ -403,15 +300,16 @@ async function build(m, zineId, startSpread = 0, quick = false) {
   addEventListener('pointerdown', held, true);
   async function pump() {
     if (lp.busy || !lp.on || !alive() || !lp.dirty.size) return;
-    // drawing a page holds up the browser for a moment: never while a page turns or is dragged
-    if (drag || leaves.some((l) => l.moving) || performance.now() - lastInput < 2500) return setTimeout(pump, 150);
+    // Draw the first visible pages promptly, then throttle background updates.
+    const warm = opening && !lastInput && near().some((b) => showing[b] === undefined && lp.dirty.has(b));
+    if (!warm && (drag || leaves.some((l) => l.moving) || performance.now() - lastInput < 2500)) return setTimeout(pump, 150);
     // a budget: after a drawing that took d ms, at least 4·d ms for everything else (≤ 20 % of the time)
     const now = performance.now();
-    const rest = lp.end + 4 * lp.cost - now;
+    const rest = warm ? 0 : lp.end + 4 * lp.cost - now;
     if (rest > 0) return setTimeout(pump, rest);
     // the open spread and its neighbours first; further off only pages showing nothing yet (white, after a
     // rebuild): edits there wait until you get near them
-    const ready = (b) => now - (lp.last.get(b) || 0) >= GAP;
+    const ready = (b) => warm || now - (lp.last.get(b) || 0) >= GAP;
     const b = near().find((x) => lp.dirty.has(x) && ready(x)) ?? [...lp.dirty].find((x) => showing[x] === undefined && ready(x));
     if (b == null) return setTimeout(pump, 300);
     lp.dirty.delete(b);
@@ -425,14 +323,17 @@ async function build(m, zineId, startSpread = 0, quick = false) {
         if (!alive()) return;
         m.pics.set(m.live.ids()[idx], pic);
         showing[b] = m.live.ids()[idx];
-        urls[b] = 'live'; // a server picture still on its way doesn't replace this one
         const leaf = leaves[Math.floor((b - 1) / 2)];
         show(b % 2 ? leaf.front.material : leaf.back.material, punched(pic, b));
         lp.failed = 0;
         m.root.dataset.live = String((+m.root.dataset.live || 0) + 1); // how many pages were drawn live (for checking)
       }
     } catch (e) {
-      if (++lp.failed >= 3) { lp.on = false; console.warn('[mag] live pages off, the server pictures stay:', e); }
+      console.warn('[mag] could not draw a page:', e);
+      if (++lp.failed >= 3) {
+        lp.on = false;
+        m.root.querySelector('.mag-error').textContent = "couldn't draw the pages";
+      }
     } finally {
       lp.last.set(b, performance.now());
       lp.end = performance.now();
@@ -789,16 +690,12 @@ async function build(m, zineId, startSpread = 0, quick = false) {
     if (Math.abs(view.tx - tx) > 0.05) { view.tx += (tx - view.tx) * 0.08; busy = true; } else view.tx = tx;
     placeCamera();
     renderer.render(scene, camera);
-    placeCursors();
+    placeOverlay();
     if (busy || drag) need();
   }
 
-  // --- the others' cursors, on the paper: each one on the page it's on, if that page is open, where it is on
-  // it (mm from the page's top left), carried along as the paper bends and the view turns. Their arrows
-  // (their own cursor theme, like in the editor) and name tags stay screen-size.
-  const cursorLayer = m.root.querySelector('.mag-cursors');
-  cursorLayer.replaceChildren(); // none left over from the last build
-  const cursorEls = new Map(); // peer id -> element
+  const layer = m.root.querySelector('.mag-overlay');
+  layer.replaceChildren();
   const at = new THREE.Vector3();
   // booklet page b, point (x, y) in mm → a point on screen; null if that page isn't facing up and open
   function onPaper(b, x, y) {
@@ -815,69 +712,19 @@ async function build(m, zineId, startSpread = 0, quick = false) {
     if (at.z > 1) return null;
     return [((at.x + 1) / 2) * canvas.clientWidth, ((1 - at.y) / 2) * canvas.clientHeight];
   }
-  function placeCursors() {
-    if (!m.live?.peers) return;
+  function placeOverlay() {
+    if (!m.live?.overlay) return;
     const ids = m.live.ids();
-    const seen = new Set();
-    let arriving = 0; // those coming into view together come in one after another
-    for (const p of m.live.peers()) {
-      const c = p.cursor;
-      const pageId = c && (c.page || p.page);
-      const zi = pageId ? ids.indexOf(pageId) : -1;
+    m.live.overlay(layer, (page, x, y) => {
+      const zi = ids.indexOf(page);
       const b = zi < 0 ? 0 : order.indexOf(zi) + 1;
-      const pt = b ? onPaper(b, c.x, c.y) : null;
-      if (!pt) continue;
-      seen.add(p.id);
-      let el = cursorEls.get(p.id);
-      const fresh = !el;
-      if (fresh) {
-        el = document.createElement('div');
-        el.className = 'cursor';
-        el.append(document.createElement('span'));
-        cursorLayer.append(el);
-        cursorEls.set(p.id, el);
-      }
-      el.firstChild.textContent = p.name || '';
-      const r = p.look; // their cursor theme's arrow, if they have one
-      el.classList.toggle('themed', !!r);
-      if (r) Object.entries({ '--rc-img': `url(${r.url})`, '--rc-w': r.w, '--rc-h': r.h, '--rc-x': r.x, '--rc-y': r.y }).forEach(([k, v]) => el.style.setProperty(k, v));
-      el.style.transform = `translate(${pt[0].toFixed(1)}px, ${pt[1].toFixed(1)}px)`;
-      // a cursor coming into view fades in where it is (no glide from the corner)
-      if (fresh) {
-        el.style.setProperty('--i', arriving++);
-        requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-      }
-    }
-    // and one going out of view (its page turned away, or they left) fades out
-    for (const [id, el] of cursorEls) {
-      if (seen.has(id)) continue;
-      cursorEls.delete(id);
-      el.classList.remove('in');
-      el.style.setProperty('--i', 0);
-      setTimeout(() => el.remove(), 180);
-    }
+      return b ? onPaper(b, x, y) : null;
+    });
   }
-  m.peersChanged = () => placeCursors();
+  m.peersChanged = placeOverlay;
   resize();
   reset();
-  // (no compileAsync: pictures arriving while it ran stayed white. The first frame compiles the shaders,
-  // behind the loading screen, whose spinner keeps turning meanwhile)
   needed = false;
   need();
-  m.ready = true;
-  if (lp.on) lp.stale(); // after a quick rebuild: the pages not drawn yet (the open spread goes first)
-
-  // the pictures come in: show the booklet once they're all there (or after a while anyway)
-  // done: the number runs up to 100 % first, then the loading screen goes (see tick)
-  const shown = () => { pct(100); prog.done = true; };
-  const t0 = performance.now(), base = rendering ? 80 : 0, want = man.pages.length;
-  // a rebuild (pages added or removed, maybe while the first build still loaded): no loading screen
-  if (!opening) return m.root.querySelector('.mag-load')?.classList.add('gone');
-  (function waitPics() {
-    if (!alive()) return;
-    const got = m.loaded || 0;
-    pct(base + ((100 - base) * got) / Math.max(1, want), base + ((100 - base) * (got + 1)) / Math.max(1, want));
-    if ((m.loaded || 0) >= want || performance.now() - t0 > 6000) return shown();
-    setTimeout(waitPics, 100);
-  })();
+  lp.stale();
 }

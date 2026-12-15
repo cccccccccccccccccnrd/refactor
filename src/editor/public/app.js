@@ -1,6 +1,5 @@
 // The editor.
-import { loadSettings, onSettingsChange, saveSetting } from './settings.js';
-import { applyCursorTheme, themeNow } from './cursor-theme.js';
+import { SETTINGS, loadSettings, onSettingsChange, saveSetting } from './settings.js';
 import { mountPanel, openPanel, closePanel, togglePanel, panelOpen, panelMessage, panelLocal } from './panel.js';
 import {
   PAGE, h, createRegistry, setFormat, baseApi, loadPlugins, emit,
@@ -44,11 +43,9 @@ localStorage.setItem('color', S.me.color);
 let settings = loadSettings();
 function applySettings() {
   const b = document.body.classList;
-  b.toggle('no-cursors', !settings.cursors);
-  b.toggle('no-tags', !settings.cursors); // one switch for cursors and their name tags
   b.toggle('no-margins', !settings.margins);
   b.remove('no-motion'); // animations are always on now (the setting is gone)
-  applyCursorTheme(settings.cursorTheme || null);
+  emit(reg, 'settings', settings);
 }
 
 // ---------------------------------------------------------------------------
@@ -57,6 +54,15 @@ function applySettings() {
 // (defineProperties, not Object.assign, so the getters stay live)
 Object.defineProperties(api, Object.getOwnPropertyDescriptors({
   get state() { return S.zine; },
+  get admin() { return S.connected && S.admin; },
+  get settings() { return settings; },
+  registerSetting: (field) => SETTINGS.push(field),
+  saveSetting,
+  openPanel, closePanel, panelOpen,
+  refreshOverlay() {
+    schedule('overlay');
+    if (mag?.magOpen()) mag.magPeers();
+  },
   get user() { return { ...S.me }; },
   peers: () => [...S.peers.entries()].map(([id, p]) => ({ id, ...p })),
   currentPage: () => findPage(S.zine, S.pageId),
@@ -100,6 +106,7 @@ function connect(zineId) {
   ws.onmessage = (e) => onMessage(JSON.parse(e.data));
   ws.onclose = () => {
     S.connected = false;
+    emit(reg, 'disconnect');
     setConn();
     setTimeout(() => connect(zineId), backoff);
     backoff = Math.min(backoff * 2, 8000);
@@ -116,6 +123,7 @@ function handleMessage(msg) {
     case 'hello': {
       const first = !S.zine;
       S.me.id = msg.id;
+      S.admin = msg.admin === true;
       S.zine = msg.zine;
       setFormat(S.zine.format);
       S.pending.clear();
@@ -134,6 +142,7 @@ function handleMessage(msg) {
       for (const op of outbox) {
         try { submit(op); } catch {}
       }
+      emit(reg, 'connect', api);
       if (first) onFirstLoad();
       else {
         resetDoc();
@@ -145,7 +154,7 @@ function handleMessage(msg) {
       receiveOp(msg);
       if (mag?.magOpen()) {
         // the magazine draws changed pages again from the editor's (live); pages added, removed or moved: it rebinds
-        if (msg.op.t.startsWith('page.')) { mag.magChanged(); mag.magPageChanged(null); }
+        if (msg.op.t.startsWith('page.')) { mag.magPageChanged(null); }
         else { mag.magPageChanged(msg.op.page); if (msg.op.to) mag.magPageChanged(msg.op.to); }
       }
       break;
@@ -160,11 +169,12 @@ function handleMessage(msg) {
       fullRender();
       break;
     case 'presence': {
-      const prev = S.peers.get(msg.id) || {};
-      S.peers.set(msg.id, { ...prev, ...msg.p });
-      schedule('overlay', 'peers');
+      const prev = S.peers.get(msg.id);
+      const peer = { ...prev, ...msg.p };
+      S.peers.set(msg.id, peer);
+      schedule('overlay');
+      if (!prev || prev.name !== peer.name || prev.page !== peer.page || prev.away !== peer.away || prev.view !== peer.view) schedule('peers');
       if (mag?.magOpen()) mag.magPeers();
-      if (prev.page !== msg.p.page && 'page' in msg.p) schedule('thumbs');
       emit(reg, 'peers', api.peers());
       break;
     }
@@ -208,7 +218,8 @@ const activePeers = () => [...S.peers.values()].filter((p) => !p.away);
 function renderOnline() {
   const n = activePeers().length + 1;
   const o = $('#online');
-  o.textContent = S.connected ? n : '–';
+  const count = S.connected ? String(n) : '–';
+  if (o.textContent !== count) o.textContent = count;
   if ($('#who').classList.contains('show')) renderWho();
 }
 
@@ -218,14 +229,33 @@ function renderWho() {
     const i = S.zine ? S.zine.pages.findIndex((p) => p.id === id) : -1;
     return i < 0 ? '' : i < 2 ? 'cover' : `p. ${pageNumberText(i)}`;
   };
-  const row = (name, where, me, onclick) =>
-    h(onclick ? 'button.who-row' : 'div.who-row', { onclick }, h('span.who-name', name, me ? h('span.who-me', ' (you)') : null), h('span.who-where', where));
-  const n = activePeers().length + 1;
-  $('#who').replaceChildren(
-    h('h2', S.connected ? `${n} ${n === 1 ? 'user' : 'users'} online` : 'Offline — reconnecting…'),
-    row(S.me.name || 'anon', pageNo(S.pageId), true),
-    ...activePeers().map((p) => row(p.name || 'anon', pageNo(p.page), false, p.page && p.view !== 'panel' ? () => goToPage(p.page) : null)),
-  );
+  const who = $('#who');
+  const peers = activePeers();
+  const n = peers.length + 1;
+  const title = S.connected ? `${n} ${n === 1 ? 'user' : 'users'} online` : 'Offline — reconnecting…';
+  if (!who.firstChild) who.append(h('h2'));
+  if (who.firstChild.textContent !== title) who.firstChild.textContent = title;
+
+  // Keep the hovered button alive when someone changes pages.
+  function row(index, name, page, jump) {
+    const tag = jump ? 'button' : 'div';
+    let el = who.children[index];
+    if (el?.localName !== tag) {
+      const next = h(tag + '.who-row', h('span.who-name', name, index === 1 ? h('span.who-me', ' (you)') : null), h('span.who-where'));
+      if (jump) next.onclick = () => goToPage(next.dataset.page);
+      if (el) el.replaceWith(next);
+      else who.append(next);
+      el = next;
+    }
+    const label = el.firstChild.firstChild;
+    if (label.data !== name) label.data = name;
+    if (jump && el.dataset.page !== page) el.dataset.page = page;
+    const where = pageNo(page);
+    if (el.lastChild.textContent !== where) el.lastChild.textContent = where;
+  }
+  row(1, S.me.name || 'anon', S.pageId, false);
+  peers.forEach((p, i) => row(i + 2, p.name || 'anon', p.page, p.page && p.view !== 'panel'));
+  while (who.children.length > n + 1) who.lastChild.remove();
 }
 
 function showWho(on) {
@@ -254,7 +284,7 @@ function maybeReload() {
 // someone else, not away, with their pointer on the cover; for a drop: dragging there too
 function company({ dragging = false } = {}) {
   const cover = coverIds(S.zine);
-  return [...S.peers.values()].some((p) => !p.away && cover.includes(p.cursor?.page) && (!dragging || p.drag));
+  return [...S.peers.values()].some((p) => !p.virtual && !p.away && cover.includes(p.cursor?.page) && (!dragging || p.drag));
 }
 let coverToastAt = 0;
 function coverToast(msg = 'the cover is locked: it takes two. drag things onto it together with another user') {
@@ -565,10 +595,11 @@ function sendPresenceNow() {
   presenceTimer = null;
   sendRaw(presencePayload());
 }
-const presencePayload = () => ({
-  t: 'presence',
-  p: { name: S.me.name, color: S.me.color, page: S.pageId, cursor: presence.cursor, sel: S.sel, editing: S.editing?.id || null, cur: settings.cursorTheme || null, away: presence.away, drag: !!S.drag?.moved },
-});
+function presencePayload() {
+  const p = { name: S.me.name, color: S.me.color, page: S.pageId, cursor: presence.cursor, sel: S.sel, editing: S.editing?.id || null, away: presence.away, drag: !!S.drag?.moved };
+  emit(reg, 'presence', p);
+  return { t: 'presence', p };
+}
 function sendPresence(full) {
   if (presenceTimer && !full) return;
   presenceTimer = setTimeout(() => {
@@ -668,6 +699,7 @@ function render() {
   const d = new Set(dirty);
   dirty.clear();
   if (!api.currentPage()) return;
+  if (d.has('peers') || d.has('pagelist')) renderPeers();
   // under the magazine only the pages are kept up to date (it draws its paper from them); the rest waits
   // for it to close (fullRender), as hidden work still costs (cursors move ~30 times a second per person)
   if (mag?.magOpen()) {
@@ -681,7 +713,6 @@ function render() {
   if (d.has('page') || d.has('overlay')) renderOverlay();
   if (d.has('inspector!')) buildInspector();
   else if (d.has('inspector')) syncInspector();
-  if (d.has('peers')) renderPeers();
   if (d.has('thumbs') || d.has('peers') || d.has('pagelist')) markDoc();
 }
 
@@ -698,7 +729,7 @@ function makeSlot(id) {
   const num = h('span.pnum');
   // the overlay (selections, cursors, name tags) has its own sheet, stacked above every page's, so what reaches
   // past a page's edge (a name tag over the middle of the spread) is never covered by the next page
-  const slot = h('div.slot', h('div.sheet', page, guides), h('div.sheet.over', overlay), num);
+  const slot = h('div.slot', h('div.paper-clip', h('div.sheet', page, guides)), h('div.sheet.over', overlay), num);
   slot.dataset.page = id;
   return { slot, page, guides, overlay, num };
 }
@@ -806,13 +837,8 @@ function renderOverlay() {
         boxStyle(box, el);
         ov.append(box);
       }
-      if (p.cursor && (p.cursor.page || p.page) === page.id) {
-        // their own cursor theme, if they picked one (drawn once it has loaded)
-        const r = themeNow(p.cur, () => schedule('overlay'))?.roles?.default;
-        const look = r ? { '--rc-img': `url(${r.url})`, '--rc-w': r.w, '--rc-h': r.h, '--rc-x': r.x, '--rc-y': r.y } : {};
-        ov.append(h('div.cursor', { className: r ? 'cursor themed' : 'cursor', style: { left: `${p.cursor.x}mm`, top: `${p.cursor.y}mm`, ...look }, 'data-peer': id }, h('span', p.name)));
-      }
     }
+    emit(reg, 'overlay', ov, page, S.peers);
     // mine
     const el = page.id === S.pageId && S.sel && page.elements.find((e) => e.id === S.sel);
     if (el) {
@@ -867,8 +893,7 @@ function moveSpread(from, to) {
   for (const [p, index] of moves) submit({ t: 'page.move', id: p.id, index: Math.min(index, S.zine.pages.length - 1) });
 }
 
-// called on every presence message (hundreds a second with 20 people): the toolbar is measured again only when
-// the number of people online in it changed, as measuring forces a layout
+// Only measure the toolbar when the count changes.
 let peersShown = null;
 function renderPeers() {
   renderOnline();
@@ -1111,7 +1136,7 @@ function buildInspector() {
         h('p', h('kbd', 'double-click'), ' edit · ', h('kbd', 'shift'), ' keep ratio / snap angle · ', h('kbd', 'alt'), ' no snapping'),
         h('p', h('kbd', '⌫'), ' delete · ', h('kbd', '⌘D'), ' duplicate · ', h('kbd', '[ ]'), ' back/front · ', h('kbd', 'arrows'), ' nudge'),
         h('p', h('kbd', '⌘C ⌘V'), ' copy elements between pages (and between users!)'),
-        h('p', h('kbd', 'y'), " other users' cursors · ", h('kbd', 's'), ' snapping · ', h('kbd', 'w'), ' margin guide on/off'),
+        h('p', h('kbd', 's'), ' snapping · ', h('kbd', 'w'), ' margin guide on/off'),
       ),
     );
     emit(reg, 'inspector', box, null);
@@ -1453,16 +1478,10 @@ let mag = null;
 let magLoading = false;
 async function toggleMag() {
   if (!mag) {
-    // the loading screen at once: the 3D code (three.js) may still be on its way (mag.js takes this one over)
     if (magLoading) return;
     magLoading = true;
-    const pre = h('div.pre', { id: 'mag' }, h('div.mag-load', h('div.mag-spin'), h('span.mag-pct', '0%')));
-    document.body.append(pre);
-    document.body.classList.add('mag-open');
-    requestAnimationFrame(() => pre.classList.add('in'));
-    $('#mag-btn').setAttribute('aria-pressed', 'true');
     try { mag = await import('./mag.js'); }
-    catch (e) { pre.remove(); document.body.classList.remove('mag-open'); $('#mag-btn').setAttribute('aria-pressed', 'false'); throw e; }
+    catch (e) { return toast(`Couldn't load preview: ${e.message}`); }
     finally { magLoading = false; }
   }
   if (mag.magOpen()) return mag.closeMag();
@@ -1473,13 +1492,12 @@ async function toggleMag() {
   // its button doesn't keep the focus (and its ring) the whole time the booklet is open: the arrow keys turn pages
   if (document.activeElement === $('#mag-btn')) document.activeElement.blur();
   mag.openMag({
-    zineId: S.zine.id,
     pxPerMm: S.scale * PX_PER_MM, // the editor's zoom: true size at 1:1
     live: { // the paper and the others' cursors, live
       node: (i) => pageNode(S.zine.pages[i]?.id),
       ids: () => S.zine.pages.map((p) => p.id),
       size: () => ({ w: PAGE.w, h: PAGE.h }), // mm
-      peers: () => [...S.peers].filter(([, p]) => !p.away).map(([id, p]) => ({ ...p, id, look: themeNow(p.cur, () => mag.magPeers())?.roles?.default })),
+      overlay: (layer, project) => emit(reg, 'magOverlay', layer, project, S.peers),
     },
     onClose: () => { $('#mag-btn').setAttribute('aria-pressed', 'false'); fullRender(); } }); // catch up (see render)
 }
@@ -1500,7 +1518,10 @@ function onKey(e) {
     return e.preventDefault();
   }
   if (mag?.magOpen()) return;
-  // w: margin guide on/off; y: other users' cursors on/off (the settings in the panel too)
+  if (!mod && !e.altKey) {
+    emit(reg, 'shortcut', e);
+    if (e.defaultPrevented) return;
+  }
   if ((e.key === 'w' || e.key === 'W') && !mod && !e.altKey) {
     saveSetting('margins', !settings.margins);
     toast(settings.margins ? 'margin guide on' : 'margin guide off', 1200);
@@ -1509,11 +1530,6 @@ function onKey(e) {
   if ((e.key === 's' || e.key === 'S') && !mod && !e.altKey) {
     saveSetting('snap', !settings.snap);
     toast(settings.snap ? 'snapping on' : 'snapping off', 1200);
-    return e.preventDefault();
-  }
-  if ((e.key === 'y' || e.key === 'Y') && !mod && !e.altKey) {
-    saveSetting('cursors', !settings.cursors);
-    toast(settings.cursors ? "other users' cursors on" : "other users' cursors off", 1200);
     return e.preventDefault();
   }
   if (panelOpen()) return; // the panel handles its other keys
@@ -1785,13 +1801,7 @@ function onFirstLoad() {
 async function boot() {
   const { failed } = await loadPlugins(api);
   if (failed.length) setTimeout(() => toast(`Plugin failed to load: ${failed.join(', ')}`, 6000), 500);
-  // signed in with the 40C3 Hub? then that's the name, no need to ask
-  const me = await fetch('/api/me').then((r) => r.json()).catch(() => ({}));
-  if (me.user) {
-    S.hubUser = me.user;
-    S.me.name = me.user.username;
-    localStorage.setItem('name', S.me.name);
-  }
+  settings = loadSettings();
   await askName();
 
   // there is one zine: everyone works on the same one
@@ -1808,10 +1818,9 @@ async function boot() {
     api,
     zine: () => S.zine,
     peers: () => S.peers,
-    self: () => ({ name: S.me.name, page: S.pageId, sel: S.sel, editing: S.editing?.id || null, cursor: presence.cursor, cur: settings.cursorTheme || null, away: presence.away }),
+    self: () => presencePayload().p,
     send: (op) => submit(op),
     goToPage: (id) => goToPage(id),
-    hubUser: () => S.hubUser || null,
     onToggle: (open) => {
       $('#info-btn').setAttribute('aria-pressed', String(open));
       if (open) select(null);
@@ -1829,7 +1838,7 @@ async function boot() {
     applySettings();
     if (key === 'refactor:settings' && S.zoom === 'true') layout();
     if (key === 'name') S.me.name = localStorage.getItem('name') || S.me.name;
-    sendPresence(true); // name and cursor theme travel with presence
+    sendPresence(true);
     armBar();
     schedule('overlay');
   });

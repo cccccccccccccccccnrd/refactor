@@ -27,7 +27,7 @@ function rescale(zine, from, to) {
   }
 }
 
-const MAX_PAGES = 100; // 25 folded sheets: as many as the stapler goes through
+export const MAX_PAGES = 100; // 25 folded sheets: as many as the stapler goes through
 const MAX_ELEMENTS = 300;
 const MAX_PROPS_BYTES = 64 * 1024;
 

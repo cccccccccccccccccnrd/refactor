@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 
 const CANDIDATES = [
@@ -103,6 +104,29 @@ export class Printer {
     }
     if (!fs.existsSync(file)) throw new Error('PDF was not created');
     return file;
+  }
+
+  /** The print file as it would go to the printer, without printing it (the panel's File button). Cached per
+   *  version of the zine, so opening it again costs nothing; rendered in the same queue as the prints. */
+  preview(zine) {
+    const key = crypto.createHash('sha1').update(JSON.stringify(zine)).digest('hex').slice(0, 16);
+    const dir = path.join(this.outDir, 'preview');
+    const file = path.join(dir, `${zine.id}-${key}.pdf`);
+    if (fs.existsSync(file)) return Promise.resolve(file);
+    this.previews ||= new Map();
+    if (this.previews.has(file)) return this.previews.get(file); // someone else asked for the same one
+    const p = this.queue.then(async () => {
+      fs.mkdirSync(dir, { recursive: true });
+      const tmp = `${file}.${process.pid}.tmp.pdf`;
+      await this.renderPdf(zine.id, null, tmp);
+      fs.renameSync(tmp, file);
+      // only the latest file per zine is kept
+      for (const f of fs.readdirSync(dir)) if (f.startsWith(`${zine.id}-`) && path.join(dir, f) !== file) fs.rmSync(path.join(dir, f), { force: true });
+      return file;
+    }).finally(() => this.previews.delete(file));
+    this.previews.set(file, p);
+    this.queue = p.catch(() => {});
+    return p;
   }
 
   /** Render (and maybe print) a zine. Jobs run one at a time — the Pi will thank you. */
