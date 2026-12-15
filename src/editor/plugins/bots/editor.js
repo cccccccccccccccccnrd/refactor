@@ -218,7 +218,8 @@ export function editScript(host, key, script, apply, toast, showSaveStatus) {
   const view = new EditorView({
     parent: host, doc,
     extensions: [
-      lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), javascriptLanguage,
+      lineNumbers({ formatNumber: n => String(n).padStart(2, '0') }),
+      highlightActiveLine(), highlightActiveLineGutter(), history(), javascriptLanguage,
       EditorView.theme({}, { dark: true }), syntaxHighlighting(neon), bracketMatching(), closeBrackets(), indentOnInput(), EditorView.lineWrapping,
       EditorState.tabSize.of(2), indentUnit.of('  '),
       EditorView.contentAttributes.of({ 'aria-label': 'bot program', spellcheck: 'false', autocapitalize: 'off' }),
