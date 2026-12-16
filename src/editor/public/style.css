@@ -246,11 +246,9 @@ body.offline #stage::before {
 #doc {
   --s: 1;
   display: flex; flex-direction: column; align-items: center; gap: 56px;
-  /* top: the first page starts as far below the toolbar as the toolbar is below the window's top (16 px):
-     16 + 40 (toolbar) + 16 = 72 for the page, minus its label row (27) and the gap under it (5) */
   width: max-content; min-width: 100%; padding: 40px 32px 40vh;
 }
-.spread { display: flex; flex-direction: column; gap: 5px; }
+.spread { display: flex; flex-direction: column; gap: 10px; }
 .spread-head {
   display: flex; align-items: center; gap: 8px; min-height: 27px;
   color: var(--ink-3); font-size: 11px; text-transform: lowercase; letter-spacing: 0.08em;
@@ -258,6 +256,7 @@ body.offline #stage::before {
 .spread.cover .spread-head .num { color: var(--ink); }
 .spread-head .spacer { flex: 1; }
 .spread-actions { display: flex; align-items: center; gap: 6px; font-size: 1rem; letter-spacing: 0; }
+.spread:not(:has(.slot.current)) .spread-actions { visibility: hidden; }
 /* who is on this spread right now */
 .who { display: flex; gap: 4px; text-transform: none; letter-spacing: 0; }
 .chip { padding: 0 8px; border-radius: 999px; line-height: 16px; font-size: 11px; color: var(--ink-2); background: var(--gloss), rgb(0 0 0 / 0.6); border: 1px solid var(--glass-edge); }
