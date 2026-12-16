@@ -218,8 +218,14 @@ function authorized(req, url) {
   return keyOk(cookieKey(req)) || keyOk(url.searchParams.get('key'));
 }
 
+function requestUrl(req) {
+  try { return new URL(req.url, 'http://x'); }
+  catch { return null; }
+}
+
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
+  const url = requestUrl(req);
+  if (!url) return send(res, 400, { error: 'Invalid URL' });
   const p = url.pathname;
   try {
     if (!authorized(req, url)) {
@@ -318,7 +324,8 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 
 server.on('upgrade', (req, socket, head) => {
-  const url = new URL(req.url, 'http://x');
+  const url = requestUrl(req);
+  if (!url) return socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
   if (url.pathname !== '/ws' || !authorized(req, url) || !store.get(url.searchParams.get('zine'))) {
     socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
     return socket.destroy();
