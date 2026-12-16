@@ -1740,8 +1740,8 @@ function layout() {
   const doc = $('#doc');
   doc.style.setProperty('--s', S.scale);
   doc.style.setProperty('--inv', 1 / S.scale);
-  // an open spread at true size (1:1), for the panel's width
-  document.documentElement.style.setProperty('--true-spread', `${2 * PAGE.w * pxPerMm()}px`);
+  // Keep the original panel width independent of the page format.
+  document.documentElement.style.setProperty('--panel-content-width', `${148 * pxPerMm()}px`);
   if (mag?.magOpen()) mag.magScale(S.scale * PX_PER_MM); // the magazine at the editor's zoom
 }
 
