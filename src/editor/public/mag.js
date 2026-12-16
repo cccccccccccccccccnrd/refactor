@@ -13,7 +13,7 @@ const T = 0.32; // paper thickness, mm (thick, so the stack shows, and grows vis
 const BASE = 0.3; // the lowest leaf, above the table
 const GUTTER = 7; // how far from the spine the pages rise to their stack height, mm
 const SEG = 48; // segments across a leaf, for bending
-const FLIP_MS = 900;
+const FLIP_MS = 900, SCRUB_MS = 150;
 const CURL = 0.75; // how much the outer edge lags behind while a leaf turns, radians
 // an open booklet never lies flat: the halves rise from the spine and sag back toward the table at the edges
 const RISE = 0.44; // radians, at the spine: the open spread's two pages
@@ -366,15 +366,16 @@ function build(m, startSpread = 0) {
   // live pictures only as sharp as the screen shows them (drawing at print sharpness is what stalls)
   const livePx = () => Math.min(PX, Math.max(4, m.pxPerMm * Math.min(devicePixelRatio || 1, 2) * 1.15));
   // drawing a page blocks the browser for a moment (more on slow machines): while someone flips through
-  // (keys, clicks, drags), the paper waits, and catches up 2.5 s after the last of them
+  // (keys, clicks, drags, scrolling), background updates wait until 2.5 s after the last input
   let lastInput = 0;
   const held = () => { lastInput = performance.now(); };
   addEventListener('keydown', held, true);
   addEventListener('pointerdown', held, true);
   async function pump() {
     if (lp.busy || !lp.on || !alive() || !lp.dirty.size) return;
-    // Draw the first visible pages promptly, then throttle background updates.
-    const warm = opening && !lastInput && near().some((b) => showing[b] === undefined && lp.dirty.has(b));
+    // Never hold a newly visible blank page behind the background drawing delay.
+    const warm = near().some(b => showing[b] === undefined && lp.dirty.has(b) &&
+      ((opening && !lastInput) || b === spread * 2 || b === spread * 2 + 1));
     if (!warm && (drag || leaves.some((l) => l.moving) || performance.now() - lastInput < 2500)) return setTimeout(pump, 150);
     // a budget: after a drawing that took d ms, at least 4·d ms for everything else (≤ 20 % of the time)
     const now = performance.now();
@@ -520,16 +521,17 @@ function build(m, startSpread = 0) {
     leaf.moving = true;
     need();
   };
-  const go = (s) => {
+  const go = (s, ms = FLIP_MS) => {
     // past either end the closed booklet turns over: back from the front cover shows the back cover, and on
     s = s < 0 ? L : s > L ? 0 : s;
     if (s === spread) return;
     const dir = s > spread ? 1 : -1;
     for (const leaf of leaves) {
       const to = restAngle(leaf.k, s), g = restSag(s, leaf.k);
-      if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) animate(leaf, to, dir, FLIP_MS, g);
+      if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) animate(leaf, to, dir, ms, g);
     }
     spread = s;
+    wheel.classList.toggle('scrubbing', ms === SCRUB_MS);
     where();
     need();
   };
@@ -634,16 +636,49 @@ function build(m, startSpread = 0) {
   wheel.classList.add('still');
   where();
   requestAnimationFrame(() => requestAnimationFrame(() => wheel.classList.remove('still')));
-  let wheelAt = 0;
-  wheel.addEventListener('wheel', (e) => {
+  // Match the history wheel cadence. Stop at the covers rather than wrapping on momentum.
+  const scrub = delta => {
+    held();
+    go(Math.max(0, Math.min(L, spread + delta)), SCRUB_MS);
+  };
+  let wheelAt = -Infinity, lastDelta = 0, travel = 0;
+  const onWheel = e => {
+    if (e.ctrlKey) return;
     e.preventDefault();
+    if (drag) return;
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (Math.abs(d) < 4 || performance.now() - wheelAt < 140) return;
-    wheelAt = performance.now();
-    go(spread + Math.sign(d));
-  }, { passive: false });
+    if (e.timeStamp - lastDelta > 150 || d * travel < 0) travel = 0;
+    lastDelta = e.timeStamp;
+    if (lastDelta - wheelAt < 100) return;
+    travel += e.deltaMode ? d * 16 : d;
+    if (Math.abs(travel) < 10) return;
+    wheelAt = lastDelta;
+    scrub(Math.sign(travel));
+    travel = 0;
+  };
+  wheel.addEventListener('wheel', onWheel, { passive: false });
 
-  // --- input: left-drag turns the top leaf, a click turns one, right-drag orbits, the wheel zooms
+  let startX, scrubbed;
+  wheel.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    e.target.setPointerCapture(e.pointerId);
+    startX = e.clientX;
+    scrubbed = false;
+  };
+  wheel.onpointermove = e => {
+    if (startX == null || !e.isPrimary || !e.buttons) return;
+    const steps = Math.trunc((startX - e.clientX) / 28);
+    if (!steps) return;
+    scrubbed = true;
+    startX -= steps * 28;
+    scrub(steps);
+  };
+  wheel.onpointerup = wheel.onpointercancel = () => { startX = null; };
+  wheel.addEventListener('click', e => {
+    if (scrubbed && e.detail) e.stopPropagation();
+  }, true);
+
+  // --- input: left-drag turns the top leaf, a click turns one, right-drag orbits
   // where left turns into right: the spine of an open booklet, the middle of a closed one
   const spineScreenX = () => {
     const v = new THREE.Vector3(targetX(), spineY, 0).project(camera);
@@ -716,8 +751,6 @@ function build(m, startSpread = 0) {
     }
     if (Math.abs(e.clientX - d.x) < 6 && Math.abs(e.clientY - d.y) < 6) go(spread + d.side); // a click: that side's page turns
   };
-  // no zoom: the booklet stays at the editor's size (true size at 1:1); the wheel only keeps the page from scrolling
-  const onWheel = (e) => e.preventDefault();
   const onKey = (e) => {
     if (e.target.closest?.('input, textarea, [contenteditable]')) return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') go(spread + 1);

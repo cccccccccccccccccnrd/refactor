@@ -581,7 +581,7 @@ body.mag-open #tools { opacity: 0.3; pointer-events: none; filter: grayscale(1);
 .mag-error { position: absolute; inset: 0; display: grid; place-content: center; color: var(--ink-2); pointer-events: none; }
 .mag-foot { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; text-align: center; }
 /* the spreads on a wheel lying on its side (see where() in mag.js) */
-.mag-wheel { position: relative; width: 540px; max-width: calc(100vw - 32px); height: 26px; pointer-events: auto;
+.mag-wheel { position: relative; touch-action: none; width: 540px; max-width: calc(100vw - 32px); height: 26px; pointer-events: auto;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
 .mag-item { position: absolute; left: 50%; top: 0; height: 26px; min-height: 0; padding: 0 8px; border: 0; border-radius: 0; background: none; box-shadow: none;
   color: var(--ink-3); font: inherit; font-variant-numeric: tabular-nums; letter-spacing: 0.08em; white-space: nowrap;
@@ -589,6 +589,7 @@ body.mag-open #tools { opacity: 0.3; pointer-events: none; filter: grayscale(1);
 .mag-item:hover { color: var(--ink-2); background: none; box-shadow: none; }
 .mag-item.on { color: var(--ink); }
 .mag-blank { opacity: 0; }
+.mag-wheel.scrubbing .mag-item { transition-duration: 120ms; }
 .mag-wheel.still .mag-item { transition: none; }
 .mag-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; --inv: 1; }
 .mag-item, .mag-item:hover, .mag-item:focus, .mag-item:active, .mag-item.on { background: none; border: 0; box-shadow: none; outline: none; }

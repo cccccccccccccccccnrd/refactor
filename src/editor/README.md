@@ -14,7 +14,7 @@
 
 | View | Controls |
 | --- | --- |
-| Magazine | **M** opens the visible spread in 3D. Click, drag or press ← / → to turn pages. Home / End goes to a cover. **M** or Esc returns to your original editor position. |
+| Magazine | **M** opens the visible spread in 3D. Click, drag a page or press ← / → to turn pages. Scroll horizontally or vertically over the booklet, or drag the bottom numbers to scrub through spreads. Home / End goes to a cover. **M** or Esc returns to your original editor position. |
 | Version history | Hover the right-hand wheel and press ↓ for older or ↑ for newer. Scroll, swipe or click a version. The current spread stays in place. **live** or Esc exits. Only the host can [restore for everyone](../../docs/multiplayer.md#undo-preview-and-restore). |
 | Print sheets | **File** in the panel opens the [imposed PDF](../../docs/hosting.md#printing) without printing. |
 
