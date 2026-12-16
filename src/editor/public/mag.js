@@ -662,21 +662,26 @@ function build(m, startSpread = 0) {
   wheel.classList.add('still');
   where(true);
   requestAnimationFrame(() => requestAnimationFrame(() => wheel.classList.remove('still')));
-  // A trackpad keeps sending deltas after release. Count the whole burst as one turn.
-  let lastDelta = -Infinity, travel = 0, turned = false;
+  // A new swipe can accelerate before the previous one's momentum stops.
+  let lastDelta = -Infinity, travel = 0, peak = 0, low = 0, turned = false;
   const onWheel = e => {
     if (e.ctrlKey) return;
     e.preventDefault();
     if (drag) return;
     const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    const delta = horizontal ? e.deltaX : e.deltaY;
-    if (e.timeStamp - lastDelta > 150) {
-      travel = 0;
+    const delta = (horizontal ? e.deltaX : e.deltaY) * (e.deltaMode ? 18 : 1);
+    if (!delta) return;
+    const speed = Math.abs(delta);
+    const renewed = low < peak * 0.55 && speed >= low * 1.5 + 4;
+    if (e.timeStamp - lastDelta > 70 || travel * delta < 0 || renewed) {
+      travel = peak = 0;
       turned = false;
     }
     lastDelta = e.timeStamp;
+    if (speed >= peak) peak = low = speed;
+    else low = Math.min(low, speed);
     if (turned) return;
-    travel += e.deltaMode ? delta * 18 : delta;
+    travel += delta;
     if (Math.abs(travel) < (horizontal ? 18 : 10)) return;
     turned = true;
     held();
