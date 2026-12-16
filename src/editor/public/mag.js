@@ -633,13 +633,16 @@ function build(m, startSpread = 0) {
   const oldWheel = m.root.querySelector('.mag-wheel');
   const wheel = oldWheel.cloneNode(false); // empty, without the last build's items and listeners
   oldWheel.replaceWith(wheel);
+  const track = document.createElement('div');
+  track.className = 'mag-track';
+  wheel.append(track);
   const items = Array.from({ length: L + 1 }, (_, s) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'mag-item';
     b.setAttribute('role', 'option');
     b.onclick = () => go(s);
-    wheel.append(b);
+    track.append(b);
     return b;
   });
   // laid out flat, side by side, each one as wide as it is: away from the middle they get smaller and fainter,
@@ -676,11 +679,21 @@ function build(m, startSpread = 0) {
     go(spread + direction);
   };
   let drag = null, suppressClick = false;
+  // Only the number strip coasts. Its displacement never feeds back into go().
+  let settle;
+  const pull = px => {
+    clearTimeout(settle);
+    track.style.setProperty('--pull', `${Math.max(-24, Math.min(24, px))}px`);
+    track.classList.add('pulling');
+    settle = setTimeout(() => track.classList.remove('pulling'), 75);
+  };
   const readWheel = wheelGesture();
   const onWheel = e => {
     if (e.ctrlKey) return;
     e.preventDefault();
     if (drag) return;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    pull(-delta * (e.deltaMode ? 12 : 0.55));
     const direction = readWheel(e);
     if (direction) step(direction);
   };
@@ -727,7 +740,8 @@ function build(m, startSpread = 0) {
       return need();
     }
     if (Math.max(Math.abs(dx), Math.abs(dy)) >= 6) drag.moved = true;
-    if (!drag.paper || !drag.moved) return;
+    if (!drag.moved) return;
+    if (!drag.paper) return pull(dx * 0.6);
     if (!drag.leaf) {
       if (Math.abs(dx) <= Math.abs(dy)) return;
       const k = dx < 0 ? spread : spread - 1;
@@ -789,6 +803,7 @@ function build(m, startSpread = 0) {
   addEventListener('resize', resize);
   m.cleanup = () => {
     clearTimeout(lp.timer);
+    clearTimeout(settle);
     removeEventListener('keydown', onKey, true);
     removeEventListener('resize', resize);
     removeEventListener('keydown', held, true);

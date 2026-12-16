@@ -21,6 +21,15 @@ test('one turn for sustained travel, noisy momentum and diagonal drift', () => {
   assert.deepEqual(send([2, 1, 0, 0], 0, -13), []);
 });
 
+test('uneven or delayed momentum cannot spend the same swipe twice', () => {
+  const send = replay();
+  assert.deepEqual(send([30, 52, 40, 27, 13, 16, 21, 15, 7]), [1]);
+  assert.deepEqual(send([30, 52, 40, 27, 13], 200), [1]);
+  assert.deepEqual(send([8, 7, 5, 4], 49), []);
+  assert.deepEqual(send([32, 50, 43, 33, 24], 200), [1]);
+  assert.deepEqual(send([17, 9, 3], 49), []);
+});
+
 test('repeated pushes can interrupt momentum without waiting for a turn to finish', () => {
   const send = replay();
   assert.deepEqual(send([5, 12, 22, 32, 28, 21, 17, 22, 32, 38, 31, 20, 10]), [1, 1]);
