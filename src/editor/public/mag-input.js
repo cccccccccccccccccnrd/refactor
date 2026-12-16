@@ -38,7 +38,7 @@ export function wheelGesture() {
     }
     if (travel * delta < 0) travel = 0;
     travel += delta;
-    if (Math.abs(travel) < (horizontal ? 18 : 10)) return 0;
+    if (Math.abs(travel) < (horizontal ? 12 : 8)) return 0;
     turnedAt = timeStamp;
     peak = low = previous = speed;
     direction = Math.sign(travel);
@@ -48,5 +48,5 @@ export function wheelGesture() {
 }
 
 export function swipe(dx, dy) {
-  return Math.abs(dx) >= 24 && Math.abs(dx) > Math.abs(dy) ? -Math.sign(dx) : 0;
+  return Math.abs(dx) >= 18 && Math.abs(dx) > Math.abs(dy) ? -Math.sign(dx) : 0;
 }
