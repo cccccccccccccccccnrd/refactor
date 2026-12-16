@@ -5,18 +5,16 @@ export default function versions(zine) {
   const number = n => String(n).padStart(3, '0');
   const track = h('div.version-track', { role: 'listbox', 'aria-label': 'Versions', tabIndex: 0 });
   const wheel = h('aside.version-wheel', { hidden: true }, track);
-  const pages = h('div.version-pages');
-  const samples = h('div.version-samples', { hidden: true });
+  const stack = h('div.version-doc');
+  const pages = h('div.version-pages', stack);
   const info = h('span', { role: 'status' });
   const count = h('span');
   const live = h('button', { onclick: close }, 'live');
   const restore = h('button.accent', { onclick: restoreVersion }, 'restore');
   const dialog = h('dialog.version-preview', { 'aria-label': 'Version preview' },
-    pages, samples, h('div.version-controls.card', info, live, restore));
+    pages, h('div.version-controls.card', info, live, restore));
   document.body.append(wheel, dialog);
-  let history = [], more = false, loading = false, selected = 0, anchor, request, head;
-
-  let settle, lastRequest = 0;
+  let history = [], more = false, loading = false, selected = 0, request, head, lastRequest = 0;
 
   function draw() {
     const index = history.findIndex(item => item.n === selected);
@@ -48,23 +46,20 @@ export default function versions(zine) {
 
   function close() {
     clearTimeout(request);
-    clearTimeout(settle);
-    samples.hidden = true;
-    samples.replaceChildren();
     selected = 0;
     dialog.close();
+    dialog.classList.remove('ready');
     document.body.append(wheel);
-    pages.replaceChildren();
+    stack.replaceChildren();
     draw();
   }
 
-  function select(n, scrolling = false) {
+  function select(n) {
     if (n === undefined) return zine.toast('No earlier versions');
     if (!n) return close();
     if (n === selected) return;
     selected = n;
     if (!dialog.open) {
-      anchor = zine.visiblePageId();
       dialog.append(wheel);
       dialog.showModal();
       track.focus({ preventScroll: true });
@@ -74,69 +69,77 @@ export default function versions(zine) {
     const date = new Date(history.find(item => item.n === n).at);
     const time = date.toDateString() === new Date().toDateString() ? date.toLocaleTimeString() : date.toLocaleString();
     info.replaceChildren(h('span', `version ${number(n)}`), h('span', time));
-    pages.classList.add('loading');
     draw();
     clearTimeout(request);
-    clearTimeout(settle);
-    const delay = scrolling ? Math.max(0, lastRequest + 130 - performance.now()) : 220;
     request = setTimeout(() => {
       lastRequest = performance.now();
-      send(scrolling ? 'changes' : 'preview', n);
-    }, delay);
+      send('preview', n);
+    }, Math.max(0, lastRequest + 130 - performance.now()));
   }
 
-  function step(delta, scrolling = true) {
+  function step(delta) {
     const index = history.findIndex(item => item.n === selected);
     const next = history[index + delta];
-    if (next) select(next.n, scrolling);
+    if (next) select(next.n);
   }
 
-  function scale() {
-    const mobile = innerWidth <= 760;
-    const available = pages.clientWidth - (mobile ? 72 : 172);
-    const rows = samples.childElementCount || 1;
-    const px = 96 / 25.4;
-    samples.style.setProperty('--s', Math.min(1.2, available / (2 * zine.PAGE.w * px),
-      Math.max(1, innerHeight - 130 - (rows - 1) * 24) / (rows * zine.PAGE.h * px)));
-    const width = zine.PAGE.w * 96 / 25.4 * (mobile ? 1 : 2);
-    pages.style.setProperty('--s', Math.min(1.3, available / width));
-  }
-  window.addEventListener('resize', () => { if (dialog.open) scale(); });
-
-  function sheet(doc, i) {
-    const paper = h('div.page');
-    zine.renderPreview(paper, doc, i);
-    return h('div.slot', h('div.sheet', paper));
+  function show(doc) {
+    stack.style.setProperty('--s', document.querySelector('#doc').style.getPropertyValue('--s'));
+    const existing = stack.querySelectorAll('.slot');
+    if (existing.length === doc.pages.length && doc.pages.every((page, i) => existing[i].dataset.page === page.id)) {
+      // Keep the DOM, cached images and scroll offsets intact for ordinary edits.
+      doc.pages.forEach((_, i) => zine.renderPreview(existing[i].querySelector('.page'), doc, i));
+    } else {
+      layout(doc);
+    }
+    count.textContent = `${doc.pages.length} pages`;
+    info.append(count);
+    restore.disabled = false;
   }
 
-  function browse(doc, indices) {
-    samples.replaceChildren(...indices.map(i => h('div.spread-pages', sheet(doc, i), sheet(doc, i + 1))));
-    samples.hidden = false;
-    scale();
-    settle = setTimeout(() => show(doc, doc.pages[indices[0]].id), 520);
-  }
-
-  function show(doc, focus) {
-    samples.hidden = true;
-    samples.replaceChildren();
-    scale();
-    const scroll = pages.scrollTop;
-    const first = !pages.childElementCount;
+  function layout(doc) {
+    // Match the live viewport on entry, then follow any manual scrolling in history.
+    const first = !stack.childElementCount;
+    const source = first ? document.querySelector('#doc') : stack;
+    const slots = [...source.querySelectorAll('.slot')];
+    const visible = first && zine.visiblePageId();
+    let anchor, before, nearest = Infinity;
+    for (const slot of slots) {
+      if (!slot.dataset.page) continue;
+      const rect = slot.getBoundingClientRect();
+      if (rect.left >= innerWidth || rect.right <= 0) continue;
+      const distance = Math.abs(rect.top + rect.height / 2 - innerHeight / 2);
+      if (distance < nearest || slot.dataset.page === visible) {
+        anchor = slot;
+        before = rect;
+        nearest = distance;
+        if (slot.dataset.page === visible) break;
+      }
+    }
+    if (!anchor) return;
+    const id = anchor.dataset.page;
+    const reuse = new Map(first ? [] : slots.filter(slot => slot.querySelector('.page')).map(slot => [slot.dataset.page, slot]));
     const spreads = [];
     let target;
     doc.pages.forEach((page, i) => {
       if (i % 2 === 0) spreads.push(h('div.spread-pages'));
-      const slot = sheet(doc, i);
+      const slot = reuse.get(page.id) || h('div.slot', { 'data-page': page.id },
+        h('div.paper-clip', h('div.sheet', h('div.page'))));
+      zine.renderPreview(slot.querySelector('.page'), doc, i);
       spreads.at(-1).append(slot);
-      if (page.id === (focus ?? anchor)) target = slot;
+      if (page.id === id) target = slot;
     });
-    pages.replaceChildren(...spreads);
-    if ((first || focus) && target) target.scrollIntoView({ block: 'center', inline: 'nearest' });
-    else pages.scrollTop = scroll;
-    pages.classList.remove('loading');
-    count.textContent = `${doc.pages.length} pages`;
-    info.append(count);
-    restore.disabled = false;
+    if (!target) {
+      // Don't substitute an unrelated spread when the selected one didn't exist yet.
+      const index = slots.indexOf(anchor);
+      target = h('div.slot', { 'data-page': id }, 'page not in this version');
+      const blank = h('div.slot');
+      spreads.splice(Math.floor(index / 2), 0, h('div.spread-pages.missing', ...(index % 2 ? [blank, target] : [target, blank])));
+    }
+    stack.replaceChildren(...spreads);
+    dialog.classList.add('ready');
+    const after = target.getBoundingClientRect();
+    pages.scrollBy({ left: after.left - before.left, top: after.top - before.top, behavior: 'instant' });
   }
 
   function restoreVersion() {
@@ -176,7 +179,7 @@ export default function versions(zine) {
     if (!dialog.open && (zine.panelOpen() || document.querySelector('dialog[open], #mag.in, #calib.open'))) return;
     if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyZ') {
       if (!history[1]) zine.toast('No earlier versions');
-      else step(1, false);
+      else step(1);
     } else if (e.target === track && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
       step(e.key === 'ArrowDown' ? 1 : -1);
     } else if (e.target === track && e.key === 'Enter' && !selected) select(history[1]?.n);
@@ -204,10 +207,6 @@ export default function versions(zine) {
       more = msg.more;
       history.push(...msg.older.reverse());
       draw();
-    } else if (msg.snapshot && msg.n === selected) {
-      clearTimeout(settle);
-      if (msg.spreads) browse(msg.snapshot, msg.spreads);
-      else show(msg.snapshot);
-    }
+    } else if (msg.snapshot && msg.n === selected) show(msg.snapshot);
   });
 }

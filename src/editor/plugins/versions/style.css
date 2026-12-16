@@ -30,17 +30,14 @@ body > .version-wheel .version-track { clip-path: inset(calc(50% - 15px) 0 0); }
   background: var(--surface); backdrop-filter: none; box-shadow: none;
 }
 .version-preview::backdrop { background: #000; backdrop-filter: none; }
-.version-pages {
-  height: 100%; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column;
-  padding: 84px 86px 40vh; gap: 48px; transition: opacity 150ms;
+.version-preview:not(.ready), .version-preview:not(.ready)::backdrop { background: transparent; }
+.version-pages { height: 100%; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; }
+.version-doc {
+  display: flex; flex-direction: column; align-items: center;
+  width: max-content; min-width: 100%; padding: 72px 32px 40vh; gap: 88px;
 }
-.version-pages.loading { opacity: 0.35; }
-.version-pages .spread-pages { flex: none; pointer-events: none; }
-.version-samples:not([hidden]) {
-  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center;
-  padding: 90px 86px 40px; gap: 24px; background: var(--surface); pointer-events: none;
-}
-.version-samples .spread-pages { flex-direction: row; gap: 0; }
+.version-doc .spread-pages { flex: none; pointer-events: none; }
+.version-doc .missing .slot { display: grid; place-items: center; color: var(--ink-3); }
 .version-controls {
   position: fixed; left: 50%; top: 16px; transform: translateX(-50%); display: flex; align-items: center;
   width: max-content; max-width: calc(100vw - 16px); padding: 6px 8px 6px 16px; gap: 8px; border-radius: 28px;
@@ -56,7 +53,7 @@ body > .version-wheel .version-track { clip-path: inset(calc(50% - 15px) 0 0); }
 .version-preview .version-controls { background-color: rgb(0 0 0 / 0.88); }
 @media (max-width: 760px) {
   .version-wheel { right: 16px; width: 60px; }
-  .version-pages, .version-samples:not([hidden]) { padding-inline: 8px 64px; }
+  .version-doc { padding: 96px 12px 40vh; gap: 72px; }
   .version-controls { font-size: 11px; }
   .version-controls span + span { margin-left: 5px; padding-left: 5px; }
 }

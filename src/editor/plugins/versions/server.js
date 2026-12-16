@@ -39,19 +39,6 @@ async function migrate(api, dir, entries, file) {
   if (complete) await fs.writeFile(marker, '');
 }
 
-// Compare by ID so inserting a spread doesn't mark every page after it as changed.
-function changedSpreads(doc, previous) {
-  const before = new Map(previous.map(page => [page.id, page]));
-  const changed = [];
-  for (let i = 0; i < doc.pages.length && changed.length < 2; i += 2) {
-    if (doc.pages.slice(i, i + 2).some(page => JSON.stringify(page) !== JSON.stringify(before.get(page.id)))) changed.push(i);
-  }
-  if (changed.length) return changed;
-  // A move or deletion only changes the sequence. Show the closest remaining pair.
-  const index = previous.findIndex((page, i) => doc.pages[i]?.id !== page.id);
-  return [Math.min(doc.pages.length - 2, Math.max(0, index - index % 2))];
-}
-
 export default async function versions(api) {
   const histories = new Map();
 
@@ -151,22 +138,13 @@ export default async function versions(api) {
         if (end < 0) return client.reply(list());
         return client.reply({ older: entries.slice(Math.max(0, end - PAGE_SIZE), end), more: end > PAGE_SIZE });
       }
-      if (!['preview', 'changes', 'restore'].includes(msg?.action)) return;
+      if (msg?.action !== 'preview' && msg?.action !== 'restore') return;
       if (msg.action === 'restore' && !client.admin) return client.reply({ error: 'Only the host can restore versions' });
-      const index = entries.findLastIndex(item => item.n === msg.n);
-      const entry = entries[index], prior = entries[index - 1];
+      const entry = entries.findLast(item => item.n === msg.n);
       if (!entry) return client.reply({ error: 'Version no longer available' });
       const current = api.zines.get(id);
       const snapshot = JSON.parse(await read(file(entry)));
       if (msg.action === 'preview') return client.reply({ n: entry.n, snapshot });
-      if (msg.action === 'changes') {
-        let previous = [];
-        if (prior) {
-          try { previous = JSON.parse(await read(file(prior))).pages; }
-          catch (error) { api.log('Could not compare version:', error.message); }
-        }
-        return client.reply({ n: entry.n, snapshot, spreads: changedSpreads(snapshot, previous) });
-      }
       return enqueue(async () => {
         if (closing || api.zines.get(id) !== current) return;
         const latest = entries.at(-1);
