@@ -7,6 +7,7 @@
 import * as THREE from '/vendor/three/three.module.js';
 import { bookletPages, readingOrder } from './booklet-info.js';
 import { pagePicture } from './page-picture.js';
+import { wheelScale, wheelStep } from './wheel.js';
 
 const T = 0.32; // paper thickness, mm (thick, so the stack shows, and grows visibly as pages are added)
 const BASE = 0.3; // the lowest leaf, above the table
@@ -598,7 +599,6 @@ function build(m, startSpread = 0) {
   const oldWheel = m.root.querySelector('.mag-wheel');
   const wheel = oldWheel.cloneNode(false); // empty, without the last build's items and listeners
   oldWheel.replaceWith(wheel);
-  const SPACE = 18; // px between neighbours on the wheel
   const items = Array.from({ length: L + 1 }, (_, s) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -617,14 +617,13 @@ function build(m, startSpread = 0) {
       b.setAttribute('aria-selected', String(s === spread));
     });
     const half = wheel.clientWidth / 2;
-    const size = (d) => Math.max(0.55, 1 - 0.12 * Math.abs(d)); // scale by distance from the open spread
     const width = items.map((b) => b.offsetWidth);
     const x = [];
     x[spread] = 0;
-    for (let s = spread + 1; s <= L; s++) x[s] = x[s - 1] + (width[s - 1] * size(s - 1 - spread) + width[s] * size(s - spread)) / 2 + SPACE * size(s - spread);
-    for (let s = spread - 1; s >= 0; s--) x[s] = x[s + 1] - (width[s + 1] * size(s + 1 - spread) + width[s] * size(s - spread)) / 2 - SPACE * size(s - spread);
+    for (let s = spread + 1; s <= L; s++) x[s] = x[s - 1] + wheelStep(s - spread, width[s - 1], width[s]);
+    for (let s = spread - 1; s >= 0; s--) x[s] = x[s + 1] - wheelStep(spread - s, width[s + 1], width[s]);
     items.forEach((b, s) => {
-      const k = size(s - spread);
+      const k = wheelScale(s - spread);
       const seen = Math.abs(x[s]) < half;
       b.style.transform = `translateX(-50%) translateX(${x[s].toFixed(1)}px) scale(${k.toFixed(3)})`;
       b.style.opacity = seen ? Math.max(0, 1 - Math.abs(x[s]) / half).toFixed(3) : '0';

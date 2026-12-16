@@ -10,7 +10,7 @@ body:is(.dash-open, .mag-open, .offline) > .version-wheel { display: none; }
 body > .version-wheel .version-track { clip-path: inset(calc(50% - 15px) 0 0); }
 
 .version-track {
-  position: relative; height: 194px; overflow: hidden; touch-action: none; overscroll-behavior: contain;
+  position: relative; height: 320px; overflow: hidden; touch-action: none; overscroll-behavior: contain;
   mask-image: linear-gradient(transparent, black 24%, black 76%, transparent);
 }
 .version-track:focus { outline: none; }
