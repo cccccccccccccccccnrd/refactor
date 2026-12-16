@@ -1,4 +1,6 @@
-# Editor
+# Editor reference
+
+[Bot program API](../../docs/bots.md) · [Plugin API](../../docs/plugins.md) · [WebSocket protocol](../../docs/multiplayer.md#sync-reference) · [HTTP API](../../docs/hosting.md#http-api)
 
 [Start the server](../../README.md#quick-start) with Node.js 20+ and open [localhost:8040](http://localhost:8040). Enter a name. Everyone on the same server works on one zine. [Multiplayer](../../docs/multiplayer.md) covers sharing, concurrent edits, offline work and recovery.
 
@@ -14,9 +16,23 @@
 
 | View | Controls |
 | --- | --- |
-| Magazine | **M** opens the visible spread in 3D. Click, drag a page or press ← / → to turn pages. Scroll horizontally or vertically over the booklet, or drag the bottom numbers to scrub through spreads. Home / End goes to a cover. **M** or Esc returns to your original editor position. |
+| Magazine | **M** opens the visible spread in 3D and dismisses the inspector. **M** or Esc restores the original editor scroll position. [Navigation](#magazine-controls). |
 | Version history | Hover the right-hand wheel and press ↓ for older or ↑ for newer. Scroll, swipe or click a version. The current spread stays in place. **live** or Esc exits. Only the host can [restore for everyone](../../docs/multiplayer.md#undo-preview-and-restore). |
 | Print sheets | **File** in the panel opens the [imposed PDF](../../docs/hosting.md#printing) without printing. |
+
+## Magazine controls
+
+| Input | Result |
+| --- | --- |
+| Click left / right half or swipe the paper right / left | Previous / next spread. Turning past either cover flips the closed booklet over. |
+| Scroll horizontally or vertically over the booklet or numbers | Start a turn. Sustained scrolling advances multiple spreads. Ctrl+wheel is left to the browser. |
+| Drag the bottom numbers / click a number | Scrub through spreads / jump to that spread. The strip glides back to centre. |
+| ← or Page Up / →, Page Down or Space | Previous / next spread. |
+| Home / End | Front / back cover. |
+| Right-drag or Shift+drag / double-click | Orbit the camera / reset the camera. |
+| Select someone in the participant panel | Close the panel and navigate to their page. |
+
+The bottom wheel navigates **spreads**. The right-hand wheel in the editor navigates [shared versions](../../docs/multiplayer.md#undo-preview-and-restore) without turning pages.
 
 ## Editor shortcuts
 
@@ -33,8 +49,6 @@ Outside text fields and dialogs. Use Cmd instead of Ctrl on macOS.
 | Enter / Esc | Edit the selected object / finish editing or deselect |
 | Ctrl+D / Delete | Duplicate / remove the selected object |
 | [ / ] | Move backward / forward in the stack |
-
-[Plugin reference](../../docs/plugins.md) · [Hosting and printing](../../docs/hosting.md) · [Multiplayer](../../docs/multiplayer.md) · [Bots](../../docs/bots.md)
 
 ## Credits
 

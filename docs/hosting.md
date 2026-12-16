@@ -1,4 +1,6 @@
-# Hosting the zine editor
+# Server and HTTP API
+
+[Access](#access) · [Routes](#http-api) · [Environment](#configuration) · [Storage](#data) · [Retention](#versions) · [Printing](#printing) · [Hardware](#setting-up-the-print-box)
 
 Use Node.js 20 or newer. The [quick start](../README.md#quick-start) starts one Node.js service for the editor, WebSockets, plugins and print queue. No frontend build, database or printer is required to edit. Run commands from [`src/editor/`](../src/editor/) unless noted.
 
@@ -14,6 +16,50 @@ HOST=127.0.0.1 npm start
 - **Host administration:** open [localhost:8040](http://localhost:8040) directly on the host. A direct loopback connection with a local host name and matching browser origin can restore shared versions and change the cover lock. A display name grants no privileges.
 - **Reverse proxy:** forward HTTP and WebSocket upgrades, preserve forwarding headers and bind the editor to loopback. Forwarded requests are not local. See the [NixOS host](../src/host/README.md) for Caddy, CUPS and the ROCK 2F.
 - **Check the service:** [`/api/status`](http://localhost:8040/api/status) reports the build, page format, print status and plugin count. [`/api/plugins`](http://localhost:8040/api/plugins) lists loaded plugins and server errors.
+
+## HTTP API
+
+Paths are relative to the editor origin. Except for files and the upload body, request and response objects are JSON. All routes require editor access. **Local** means a direct loopback connection without forwarding headers. **Admin** additionally requires a local host name and a matching Origin when supplied. These are different checks.
+
+### Read endpoints
+
+| Method and path | Success response |
+| --- | --- |
+| `GET /api/status` | `{ page, print, plugins, build, nextPrint }`. Here `plugins` is a count. |
+| `GET /api/plugins` | `{ version, plugins }`. Entries: `{ name, description, client, css, error }`. Missing assets use null; `error` reports server setup failures. |
+| `GET /api/zines` | Array of `{ id, title, created, pages, archived }` sorted newest-created first. `pages` is a count including covers. |
+| `GET /api/zines/<id>` | Full current document with a `pages` array. Unknown ID: 404. Subscribe to the [WebSocket](multiplayer.md#sync-reference) for subsequent edits. |
+| `GET /api/panel` | `{ activity, prints, printer, copies, maxPages, coverLocked }`. Activity is for the default zine; prints contains up to 50 recent jobs. |
+| `GET /api/pdf/<id>.pdf` | 302 to a timestamped PDF preview. Follow the redirect. Does not reserve a print number. Unknown zine: 404 at destination; rendering failure: 503. |
+| `GET /uploads/<file>`, `GET /prints/<file>` | Stored image or generated PDF bytes. |
+
+`print` in status and `printer` in panel data have shape `{ chrome, printing, layout, printer, pending }`. `chrome` and `printing` are booleans. A null printer name may mean the default queue; inspect `printing` for enablement.
+
+### Write endpoints
+
+| Method and path | Request | Success response |
+| --- | --- | --- |
+| `POST /api/upload` | Raw image bytes, not multipart. Set `Content-Type` to `image/jpeg`, `image/png`, `image/gif` or `image/webp`. Maximum 20 MiB. | 201 `{ url }`. This stores a file; it does not place an element. |
+| `POST /api/cover` | **Admin**. `{ locked: boolean }`. | 200 `{ locked }`. Persists the setting and broadcasts `cover`. |
+| `POST /api/print` | **Local**. Optional `{ print: false }` for PDF only. Targets the first non-archived zine, falling back to the first. | 200 `{ pdf, printed, lp }` after the job. `pdf` is a URL path, `lp` is command output or null. Even PDF-only submissions reserve a number. |
+
+Use [plugin routes](plugins.md#server-api) for plugin-specific HTTP handlers. Document edits and [version requests](multiplayer.md#version-messages) use the WebSocket, not HTTP writes.
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Invalid request, e.g. non-boolean `locked`. |
+| 401 | Shared access required. The access prompt is HTML, not a JSON error. |
+| 403 | Local or admin requirement not met. |
+| 404 | Unknown document, file or plugin route. |
+| 413 / 415 | Upload too large / unsupported media type. |
+| 503 | Preview rendering failed. Check Chromium availability. |
+
+Read-only checks on the host:
+
+```sh
+curl -fsS http://localhost:8040/api/status
+curl -fsS http://localhost:8040/api/zines
+```
 
 ## Configuration
 
