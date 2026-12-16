@@ -72,8 +72,8 @@ curl -fsS http://localhost:8040/api/zines
 | `PRINTER` | unset | CUPS queue name. Setting it enables physical printing. |
 | `PRINT` | unset | `1` enables the default CUPS printer if no queue is named. |
 | `PRINT_COPIES` | `1` | Sheet sets per print job, clamped to 1–20 |
-| `PRINT_LAYOUT` | `booklet` | Duplex A4 imposition. Legacy value `a6` selects one page per sheet, **A7** for current zines. |
-| `LP_OPTIONS` | layout-dependent | Replaces the default `lp` options. Booklet: `-o media=A4 -o sides=two-sided-long-edge -o print-scaling=none`. Single-page: `-o media=A7`. |
+| `PRINT_LAYOUT` | `booklet` | Duplex A4 imposition. Legacy value `a6` selects one page per sheet, **A6** for new zines. |
+| `LP_OPTIONS` | layout-dependent | Replaces the default `lp` options. Booklet: `-o media=A4 -o sides=two-sided-long-edge -o print-scaling=none`. Single-page: `-o media=A6` for an A6 zine. |
 
 ## Data
 
@@ -91,7 +91,7 @@ Paths are relative to `DATA_DIR`. For a consistent backup, stop the service grac
 
 The browser limits non-GIF images to 2400 px on the longest side. The upload endpoint accepts JPEG, PNG, GIF and WebP up to 20 MiB. Embedded PNGs are stored by SHA-256 and reused. Don't delete uploads just because they disappeared from the current zine.
 
-Back up before upgrading. Startup converts older A6 documents to A7, retaining `<id>.json.a6.bak`. The versions plugin also migrates legacy embedded PNGs in place without renumbering snapshots.
+Back up before upgrading. Startup preserves the format of existing A6 and A7 documents. With no live document, the server creates an A6 zine with two blank covers and a new history. The versions plugin migrates legacy embedded PNGs in place without renumbering snapshots.
 
 ## Versions
 
@@ -117,7 +117,7 @@ npm run print
 
 This creates a numbered job. With neither `PRINTER` nor `PRINT=1` set, it only renders a PDF. **File** previews the next print number without incrementing the counter.
 
-- One duplex A4 sheet set produces four A7 booklets. Blank pages are inserted before the back cover to reach a multiple of four. A 38-page zine uses 10 duplex sheets per set.
+- One duplex A4 sheet set produces two A6 booklets. Cut the stack horizontally through the middle, then fold and bind each half. Blank pages are inserted before the back cover to reach a multiple of four. A 38-page zine uses 10 duplex sheets per set.
 - Print at actual size, long-edge duplex. Check one sheet before a full run. See the panel for cutting, folding and stapling. The 5 mm white border is set by `--no-print` in [page.css](../src/editor/public/page.css).
 - The back cover includes the print number, time and build. The host tracks this separately from version numbers.
 

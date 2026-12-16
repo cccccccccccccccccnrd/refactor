@@ -92,7 +92,7 @@ const step = (svg, title, x0, x1) => `
     <svg viewBox="${x0} 3 ${x1 - x0} 128" ${FONT} role="img" aria-label="${title}">${svg}</svg>
   </figure>`;
 
-export function bookletInfo(pageCount, format = 'A7') {
+export function bookletInfo(pageCount, format = 'A6') {
   const n = bookletPages(pageCount);
   // every page carries its place in the booklet, 1 to n: 1 the front cover, n the back cover
   const sheets = imposition(n);

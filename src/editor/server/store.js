@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const PAGE = { w: 74, h: 105, name: 'A7' }; // every zine is A7; older A6 ones are scaled on load
 // the sizes a zine can have (public/core.js has the same list)
 export const FORMATS = { A6: { w: 105, h: 148 }, A7: { w: 74, h: 105 } };
+export const PAGE = { ...FORMATS.A6, name: 'A6' };
 
 // same as rescale() in public/core.js: keep where things sit, scale sizes and text
 function rescale(zine, from, to) {
@@ -104,7 +104,7 @@ export function emptyZine(title = 'Untitled zine') {
   return {
     id: newId(),
     title,
-    format: 'A7',
+    format: PAGE.name,
     created: Date.now(),
     // pages always come in spreads of two; the first spread is the cover
     pages: [{ id: newId(), elements: [] }, { id: newId(), elements: [] }],
@@ -228,7 +228,6 @@ export class Store {
     fs.mkdirSync(this.dir, { recursive: true });
     this.zines = new Map();
     this.timers = new Map();
-    const migrated = [];
     for (const f of fs.readdirSync(this.dir)) {
       if (!f.endsWith('.json')) continue;
       try {
@@ -238,13 +237,7 @@ export class Store {
           if (z.pages.length % 2) z.pages.push({ id: newId(), elements: [] });
           z.title = 'refactor'; // there is one zine and it is called refactor
           delete z.templates; // templates were removed
-          if (z.format !== 'A7') {
-            // zines are A7 now: scale an A6 one down, keeping where things sit (the A6 file is kept as .a6.bak)
-            fs.copyFileSync(path.join(this.dir, f), path.join(this.dir, `${f}.a6.bak`));
-            rescale(z, z.format || 'A6', 'A7');
-            z.format = 'A7';
-            migrated.push(z.id);
-          }
+          z.format ??= PAGE.name;
           this.zines.set(z.id, z);
         }
       } catch (e) {
@@ -252,7 +245,7 @@ export class Store {
       }
     }
     for (const z of this.zines.values()) {
-      if (this.externalize(z) || migrated.includes(z.id)) this.saveNow(z.id);
+      if (this.externalize(z)) this.saveNow(z.id);
     }
     if (this.zines.size === 0) {
       const z = emptyZine('refactor');

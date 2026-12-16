@@ -141,7 +141,7 @@ function renderPrint() {
   const prints = s.prints || [];
   const last = prints[prints.length - 1];
   const box = $('#print');
-  box.innerHTML = bookletInfo(P.zine.pages.length, P.zine.format || 'A7');
+  box.innerHTML = bookletInfo(P.zine.pages.length, P.zine.format);
   // the top bar: what a print makes, and on the right THE print button, shiny but only pressable at the station
   const lead = box.querySelector('.bk-lead');
   const top = h('div.p-print-top');

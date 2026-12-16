@@ -6,12 +6,12 @@ export const FORMATS = {
   A6: { w: 105, h: 148, name: 'A6', margin: 6 },
   A7: { w: 74, h: 105, name: 'A7', margin: 5 }, // margin: also the printer's no-print border, see page.css
 };
-export const PAGE = { ...FORMATS.A7 }; // zines are A7 (setFormat() still follows a zine's format)
+export const PAGE = { ...FORMATS.A6 };
 export const MARGIN = 6; // kept for plugins; PAGE.margin is the current one
 
 /** Switch PAGE (and the CSS sizes of .page and friends) to a zine's format. */
 export function setFormat(name) {
-  Object.assign(PAGE, FORMATS[name] || FORMATS.A7);
+  Object.assign(PAGE, FORMATS[name] || FORMATS.A6);
   const s = document.documentElement.style;
   s.setProperty('--page-w', `${PAGE.w}mm`);
   s.setProperty('--page-h', `${PAGE.h}mm`);

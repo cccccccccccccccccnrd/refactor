@@ -2,8 +2,8 @@
 
 .page {
   position: relative;
-  width: var(--page-w, 74mm);
-  height: var(--page-h, 105mm);
+  width: var(--page-w, 105mm);
+  height: var(--page-h, 148mm);
   background: #fff;
   color: #000;
   overflow: hidden;
@@ -31,10 +31,8 @@
   padding: 1mm;
 }
 
-/* The printer (HP LaserJet Pro 3002dw) can't put toner on the outer ~4.2 mm of a sheet. Four A7 zines share an
-   A4 side, so each copy meets the sheet edge on different sides: to make all four identical, every page gets
-   the same 5 mm paper-white border (4.2 mm plus room for the paper shifting as it feeds). Print: solid white.
-   Editor: a veil, so you see what will be left out. */
+/* Leave 5 mm white on every page so both copies match despite the printer's
+   ~4.2 mm unprintable edge and small paper-feed shifts. */
 .page { --no-print: 5mm; isolation: isolate; }
 .page::after {
   content: ''; position: absolute; inset: 0; z-index: 2147483000; pointer-events: none;
@@ -47,7 +45,7 @@
 
 /* the colophon on the back of the cover (page 2): fixed, not an element, always on top */
 .page > .colophon {
-  position: absolute; left: var(--page-margin, 5mm); right: var(--page-margin, 5mm); bottom: var(--page-margin, 5mm);
+  position: absolute; left: var(--page-margin, 6mm); right: var(--page-margin, 6mm); bottom: var(--page-margin, 6mm);
   display: flex; justify-content: space-between; align-items: flex-end;
   z-index: 2147482000; pointer-events: none; white-space: pre; color: #000;
   font: 400 5pt/1.35 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0; text-transform: none;
@@ -57,7 +55,7 @@
 .page > .colophon > span + span { text-align: right; }
 /* page numbers (placeFolio in core.js): at the foot, centred, on a white backing like the colophon */
 .page > .folio {
-  position: absolute; left: 50%; bottom: var(--page-margin, 5mm); transform: translateX(-50%); padding: 0 0.8mm; background: #fff;
+  position: absolute; left: 50%; bottom: var(--page-margin, 6mm); transform: translateX(-50%); padding: 0 0.8mm; background: #fff;
   line-height: 1; /* sits right on the no-print border: as low as the printer reaches */
   z-index: 2147482000; pointer-events: none; color: #000; text-transform: none; letter-spacing: 0;
   font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 5pt; font-weight: 400;
@@ -65,8 +63,8 @@
 /* the back of the cover's list of everyone who placed something: three columns, filled row by row from the top
    left to the bottom right, between the top margin and the colophon's two lines; each name on its own white backing */
 .page > .contributors {
-  position: absolute; left: var(--page-margin, 5mm); right: var(--page-margin, 5mm);
-  top: var(--page-margin, 5mm); bottom: calc(var(--page-margin, 5mm) + 6mm);
+  position: absolute; left: var(--page-margin, 6mm); right: var(--page-margin, 6mm);
+  top: var(--page-margin, 6mm); bottom: calc(var(--page-margin, 6mm) + 6mm);
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 0 1.5mm; overflow: hidden;
   z-index: 2147482000; pointer-events: none; color: #000; text-transform: none; letter-spacing: 0;
   font: 400 5pt/1.35 ui-monospace, 'SF Mono', Menlo, monospace;

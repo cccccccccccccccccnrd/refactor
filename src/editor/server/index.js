@@ -12,7 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Store, PAGE, MAX_PAGES, newId } from './store.js';
+import { Store, FORMATS, MAX_PAGES, newId } from './store.js';
 import { coverIds, touchesCover } from '../public/core.js';
 import { PluginHost } from './plugins.js';
 import { Printer } from './print.js';
@@ -76,9 +76,10 @@ async function printZine({ print = true, by = 'button' } = {}) {
   const copies = Number(process.env.PRINT_COPIES) || 1;
   const no = ++printCount;
   fs.writeFileSync(PRINT_COUNT, JSON.stringify({ n: printCount }));
-  const job = await printer.submit({ zineId: z.id, copies, print, by, no, at: Math.floor(Date.now() / 1000) });
+  const format = store.get(z.id).format;
+  const job = await printer.submit({ zineId: z.id, format, copies, print, by, no, at: Math.floor(Date.now() / 1000) });
   const booklet = printer.layout === 'booklet';
-  const entry = { no, at: Date.now(), by: job.by, printed: job.print, pages: z.pages, sheets: booklet ? Math.ceil(Math.max(4, z.pages) / 4) * copies : z.pages * copies, zines: booklet ? (store.get(z.id)?.format === 'A7' ? 4 : 2) * copies : copies };
+  const entry = { no, at: Date.now(), by: job.by, printed: job.print, pages: z.pages, sheets: booklet ? Math.ceil(Math.max(4, z.pages) / 4) * copies : z.pages * copies, zines: booklet ? (format === 'A7' ? 4 : 2) * copies : copies };
   printLog.push(entry);
   printLog = printLog.slice(-500);
   fs.writeFile(PRINT_LOG, JSON.stringify(printLog), () => {});
@@ -236,7 +237,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     // --- API
-    if (p === '/api/status') return send(res, 200, { page: PAGE, print: printer.status(), plugins: plugins.manifest().plugins.length, build: BUILD, nextPrint: printCount + 1 });
+    if (p === '/api/status') {
+      const z = store.list().find((item) => !item.archived) || store.list()[0];
+      const name = store.get(z.id).format || 'A6';
+      return send(res, 200, { page: { ...FORMATS[name], name }, print: printer.status(), plugins: plugins.manifest().plugins.length, build: BUILD, nextPrint: printCount + 1 });
+    }
     if (p === '/api/plugins') return send(res, 200, plugins.manifest());
 
     if (p === '/api/zines' && req.method === 'GET') return send(res, 200, store.list());

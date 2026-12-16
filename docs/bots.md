@@ -27,7 +27,7 @@ Both copies display `<username> bot` and mirror your cursor. They share source, 
 
 | Member | Type | Meaning |
 | --- | --- | --- |
-| `bot.width`, `bot.height` | `number` | Page dimensions in mm. A7 is 74 × 105. |
+| `bot.width`, `bot.height` | `number` | Page dimensions in mm. New A6 pages are 105 × 148. |
 | `bot.pages` | `number` | Inside page count, excluding both covers. Can be zero. |
 | `bot.method(...)` | `Promise<void>` | Resolves when the server finishes the requested work, including any fallback. No object ID, chosen name or success count is returned. |
 

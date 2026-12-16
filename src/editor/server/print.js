@@ -62,12 +62,12 @@ export class Printer {
     this.plugins = plugins;
     this.chrome = findChrome();
     this.enabled = !!(process.env.PRINTER || process.env.PRINT === '1');
-    // booklet: A4 double-sided, four zines per print (see public/booklet-info.js); a6: one page per sheet
+    // booklet: A4 double-sided, two A6 or four A7 copies; a6: one page per sheet
     this.layout = process.env.PRINT_LAYOUT === 'a6' ? 'a6' : 'booklet';
     this.queue = Promise.resolve();
     this.pending = 0;
     console.log(`[print] chrome: ${this.chrome || 'NOT FOUND (set CHROME_PATH)'}`);
-    console.log(`[print] layout: ${this.layout === 'booklet' ? 'A4 booklet, double-sided, four zines per print' : 'one page per sheet'}`);
+    console.log(`[print] layout: ${this.layout === 'booklet' ? 'A4 booklet, double-sided' : 'one page per sheet'}`);
     console.log(`[print] printer: ${this.enabled ? process.env.PRINTER || '(CUPS default)' : 'disabled, PDFs only (set PRINTER=name)'}`);
   }
 
@@ -130,7 +130,7 @@ export class Printer {
   }
 
   /** Render (and maybe print) a zine. Jobs run one at a time — the Pi will thank you. */
-  submit({ zineId, pages = null, copies = 1, print = true, by = 'someone', no = null, at = null }) {
+  submit({ zineId, format = 'A6', pages = null, copies = 1, print = true, by = 'someone', no = null, at = null }) {
     this.pending++;
     const job = {
       zineId,
@@ -141,7 +141,7 @@ export class Printer {
       no,
       at,
       printer: process.env.PRINTER || null,
-      lpArgs: (process.env.LP_OPTIONS ?? (this.layout === 'booklet' ? '-o media=A4 -o sides=two-sided-long-edge -o print-scaling=none' : '-o media=A7')).split(/\s+/).filter(Boolean),
+      lpArgs: (process.env.LP_OPTIONS ?? (this.layout === 'booklet' ? '-o media=A4 -o sides=two-sided-long-edge -o print-scaling=none' : `-o media=${format}`)).split(/\s+/).filter(Boolean),
       pdf: path.join(this.outDir, `${zineId}-${new Date().toISOString().replace(/[:.]/g, '-')}.pdf`),
     };
     const p = this.queue.then(async () => {

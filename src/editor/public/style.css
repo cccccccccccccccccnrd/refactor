@@ -263,11 +263,11 @@ body.offline #stage::before {
 
 /* the two pages of a spread meet at the fold */
 .spread-pages { display: flex; align-self: center; box-shadow: 0 1em 4em rgb(0 0 0 / 0.8), 0 0 4em rgb(0 0 255 / 0.18); }
-.slot { position: relative; width: calc(var(--page-w, 74mm) * var(--s)); height: calc(var(--page-h, 105mm) * var(--s)); touch-action: pan-x pan-y; }
+.slot { position: relative; width: calc(var(--page-w, 105mm) * var(--s)); height: calc(var(--page-h, 148mm) * var(--s)); touch-action: pan-x pan-y; }
 /* The scaled paper can round past the frame by a pixel at fractional zoom. */
 .slot .paper-clip { position: absolute; inset: 0; overflow: clip; background: #fff; }
 .slot.dragging .paper-clip { overflow: visible; }
-.slot .sheet { position: absolute; top: 0; left: 0; width: var(--page-w, 74mm); height: var(--page-h, 105mm); transform: scale(var(--s)); transform-origin: 0 0; }
+.slot .sheet { position: absolute; top: 0; left: 0; width: var(--page-w, 105mm); height: var(--page-h, 148mm); transform: scale(var(--s)); transform-origin: 0 0; }
 .slot .sheet > * { position: absolute; inset: 0; }
 .slot .page { overflow: hidden; isolation: isolate; }
 /* the fold: one hairline, drawn over both pages' content (editor only, not printed) */
@@ -289,7 +289,7 @@ body.offline #stage::before {
 .slot.current .sheet:not(.over) { z-index: 1; }
 .slot .sheet.over { z-index: 5; pointer-events: none; }
 .slot .sheet:not(.over)::after {
-  content: ''; position: absolute; inset: var(--page-margin, 5mm); pointer-events: none; z-index: 2;
+  content: ''; position: absolute; inset: var(--page-margin, 6mm); pointer-events: none; z-index: 2;
   outline: calc(1px * var(--inv)) dashed rgb(0 0 0 / 0.18);
 }
 .slot:not(.current) { cursor: var(--cur-pointer); }

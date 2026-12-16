@@ -78,7 +78,7 @@ export default function (zine) {
 | Member | Contract |
 | --- | --- |
 | `zine.mode` | `'editor'` or `'print'`. A private preview in the editor uses `ctx.mode === 'print'` for its renderer. |
-| `zine.PAGE` | `{ name, w, h, margin }` in mm. Use `PAGE.margin` (5 on A7), not the legacy `zine.MARGIN` constant (6). |
+| `zine.PAGE` | `{ name, w, h, margin }` in mm. Use `PAGE.margin` (6 on A6, 5 on A7), not the legacy `zine.MARGIN` constant (6). |
 | `zine.h(selector, attrs, ...children)` | Create a DOM node. See the [browser registry](../src/editor/public/core.js) for supported attributes. |
 | `zine.registerFont(name, css)` | Register a display name and CSS font family once per name. |
 | `zine.fonts()`, `zine.fontCss(name)` | Copy the font list; resolve a name to CSS, falling back to the name or `sans-serif`. |
@@ -216,7 +216,7 @@ For lower-level changes, use `zine.op(op)` in the editor or `api.apply(zineId, o
 | Operation | Other fields |
 | --- | --- |
 | `zine.title` | `title`, up to 120 characters. Startup resets the shared title to `refactor`. |
-| `zine.format` | `format` from `FORMATS`. Current documents use A7; older A6 documents migrate at startup. |
+| `zine.format` | `format` from `FORMATS`. New documents use A6. An explicit format change rescales existing artwork. |
 | `page.add` | `id`, optional `after` and `elements` |
 | `page.remove` / `page.move` | `id`, plus `index` for a move |
 | `el.add` | `page`, `el` with `id`, `type`, `x`, `y`, `w`, `h`, `rot` (degrees), `z` and `props` |

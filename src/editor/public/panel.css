@@ -31,10 +31,10 @@ body.dash-open #panel { display: none; }
 body.no-motion #dash *, body.no-motion #dash { transition-duration: 0s !important; transition-delay: 0s !important; }
 
 .p-main {
-  /* --p-gap: between the panels, and also how much wider than an A7 spread at 1:1 the whole panel is on each side */
+  /* --p-gap: between the panels, and also how much wider than a spread at 1:1 the whole panel is on each side */
   --p-gap: 8px;
   display: flex; flex-direction: column; gap: var(--p-gap); margin: 0 auto; padding: 72px 0 60px; /* 72: 16 px under the toolbar, like the first page */ box-sizing: border-box;
-  width: min(calc(var(--true-spread, 559px) + 2 * var(--p-gap)), calc(100% - 2 * var(--p-gap)));
+  width: min(calc(var(--true-spread, 794px) + 2 * var(--p-gap)), calc(100% - 2 * var(--p-gap)));
 }
 .p-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--p-gap); }
 

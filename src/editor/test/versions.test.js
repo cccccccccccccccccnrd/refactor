@@ -40,6 +40,18 @@ async function setup(t) {
   };
 }
 
+test('new zines start as blank A6 covers and startup preserves the saved format', async t => {
+  const { doc, op, restart, request } = await setup(t);
+  assert.equal(doc().format, 'A6');
+  assert.deepEqual(doc().pages.map(page => page.elements), [[], []]);
+  assert.equal((await request('preview', 1)).snapshot.format, 'A6');
+  await restart();
+  assert.equal(doc().format, 'A6');
+  op({ t: 'zine.format', format: 'A7' });
+  await restart();
+  assert.equal(doc().format, 'A7');
+});
+
 test('versions persist complete spreads, preview privately and restore only for the host', async t => {
   const { request, doc, op, restart } = await setup(t);
   op({ t: 'page.add', id: 'a' });

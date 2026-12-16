@@ -2,7 +2,7 @@
 // live zine, peers, presence() and op(); scripts never get access to these internals.
 import zlib from 'node:zlib';
 import { setTimeout as delay } from 'node:timers/promises';
-import { PAGE } from '../../public/core.js';
+import { FORMATS } from '../../public/core.js';
 const { PERSONALITIES, BEHAVIORS, ACTIONS } = await import('./personalities.js' + new URL(import.meta.url).search);
 export { PERSONALITIES, ACTIONS };
 
@@ -167,6 +167,7 @@ export class BotActions {
   }
 
   // --- what the bot sees
+  get size() { return FORMATS[this.zine.format] || FORMATS.A6; }
   pages() { return this.zine.pages; }
   page(id) { return this.zine.pages.find((p) => p.id === id); }
   index(id) { return this.zine.pages.findIndex((p) => p.id === id); }
@@ -218,7 +219,7 @@ export class BotActions {
   }
   placeOn(page, w, h) {
     // somewhere inside the margins
-    return { x: r1(rand(6, Math.max(6, PAGE.w - w - 6))), y: r1(rand(6, Math.max(6, PAGE.h - h - 6))) };
+    return { x: r1(rand(6, Math.max(6, this.size.w - w - 6))), y: r1(rand(6, Math.max(6, this.size.h - h - 6))) };
   }
   // pages a bot likes to work on: its own spreads first, then anywhere
   // pages holding an article (anyone's) are left as they are
@@ -320,7 +321,7 @@ export class BotActions {
     if (!rest.length) return this.idle();
     const page = p && this.index(p.id) >= 2 && chance(0.7) ? p : pick(rest);
     this.goTo(page.id);
-    for (let i = 0; i < 3; i++) await this.glide(page.id, rand(5, PAGE.w - 5), rand(5, PAGE.h - 5));
+    for (let i = 0; i < 3; i++) await this.glide(page.id, rand(5, this.size.w - 5), rand(5, this.size.h - 5));
   }
 
   async look(pageId) {
@@ -346,8 +347,8 @@ export class BotActions {
       const p = this.peers.get(who);
       if (!p?.page || p.away || !this.page(p.page) || this.index(p.page) < 2) break;
       this.goTo(p.page);
-      const c = p.cursor && (p.cursor.page || p.page) === p.page ? p.cursor : { x: PAGE.w / 2, y: PAGE.h / 2 };
-      await this.glide(p.page, Math.max(2, Math.min(PAGE.w - 2, c.x + rand(-14, 14))), Math.max(2, Math.min(PAGE.h - 2, c.y + rand(-10, 18))), rand(300, 700));
+      const c = p.cursor && (p.cursor.page || p.page) === p.page ? p.cursor : { x: this.size.w / 2, y: this.size.h / 2 };
+      await this.glide(p.page, Math.max(2, Math.min(this.size.w - 2, c.x + rand(-14, 14))), Math.max(2, Math.min(this.size.h - 2, c.y + rand(-10, 18))), rand(300, 700));
       if (p.sel && chance(0.3) && this.find(p.sel)) this.select(p.sel);
       await this.sleep(rand(150, 500));
     }
@@ -401,7 +402,7 @@ export class BotActions {
     const page = this.workPage();
     if (!page) return this.wander(); // only the cover so far: nothing a bot may touch
     const big = chance(0.2);
-    const w = big ? PAGE.w - 12 : pick([PAGE.w - 12, rand(30, PAGE.w - 12)]), h = big ? 12 : rand(18, 50);
+    const w = big ? this.size.w - 12 : pick([this.size.w - 12, rand(30, this.size.w - 12)]), h = big ? 12 : rand(18, 50);
     const at = this.placeOn(page, w, h);
     this.goTo(page.id);
     await this.glide(page.id, at.x + w / 2, at.y + h / 2);
@@ -451,7 +452,7 @@ export class BotActions {
     const page = this.workPage();
     if (!page) return this.wander(); // only the cover so far: nothing a bot may touch
     const pic = picture();
-    const w = rand(30, PAGE.w - 12), h = (w * pic.ih) / pic.iw;
+    const w = rand(30, this.size.w - 12), h = (w * pic.ih) / pic.iw;
     const at = this.placeOn(page, w, h);
     this.goTo(page.id);
     await this.glide(page.id, at.x + w / 2, at.y + h / 2);
@@ -470,7 +471,7 @@ export class BotActions {
     const { page, el } = target || pick(own);
     if (this.lockedByOther(el.id)) return;
     await this.approach(page, el);
-    const tx = r1(rand(2, PAGE.w - el.w - 2)), ty = r1(rand(2, PAGE.h - el.h - 2));
+    const tx = r1(rand(2, this.size.w - el.w - 2)), ty = r1(rand(2, this.size.h - el.h - 2));
     const fx = el.x, fy = el.y, steps = 20;
     for (let i = 1; i <= steps && this.alive && this.find(el.id); i++) {
       const t = i / steps, e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
@@ -493,7 +494,7 @@ export class BotActions {
     await this.approach(page, el);
     this.log('drags across the fold');
     // slide towards the fold
-    const edge = rightward ? PAGE.w - el.w / 2 : -el.w / 2;
+    const edge = rightward ? this.size.w - el.w / 2 : -el.w / 2;
     for (let i = 1; i <= 12 && this.find(el.id); i++) {
       const x = r1(el.x + ((edge - el.x) * i) / 12);
       this.op({ t: 'el.update', page: page.id, id: el.id, patch: { x } });
@@ -503,12 +504,12 @@ export class BotActions {
     }
     if (!this.find(el.id)) return;
     // over it: hand it to the facing page, same spot on the paper
-    const x = rightward ? edge - PAGE.w : edge + PAGE.w;
+    const x = rightward ? edge - this.size.w : edge + this.size.w;
     this.op({ t: 'el.transfer', page: page.id, to: to.id, id: el.id });
     this.op({ t: 'el.update', page: to.id, id: el.id, patch: { x: r1(x), z: this.topZ(to) } });
     this.goTo(to.id);
     this.select(el.id);
-    const tx = r1(rand(6, PAGE.w - el.w - 6));
+    const tx = r1(rand(6, this.size.w - el.w - 6));
     for (let i = 1; i <= 10 && this.find(el.id); i++) {
       const xx = r1(x + ((tx - x) * i) / 10);
       this.op({ t: 'el.update', page: to.id, id: el.id, patch: { x: xx } });
@@ -562,7 +563,7 @@ export class BotActions {
     await this.approach(page, el);
     await this.sleep(rand(300, 700));
     if (!this.mine.has(el.id) || !this.find(el.id) || this.lockedByOther(el.id)) return;
-    const copy = this.addEl(page, { ...structuredClone(el), x: r1(Math.min(PAGE.w - el.w, el.x + 5)), y: r1(Math.min(PAGE.h - el.h, el.y + 5)), z: this.topZ(page) });
+    const copy = this.addEl(page, { ...structuredClone(el), x: r1(Math.min(this.size.w - el.w, el.x + 5)), y: r1(Math.min(this.size.h - el.h, el.y + 5)), z: this.topZ(page) });
     this.log('duplicates a', el.type);
     this.select(copy.id);
     await this.sleep(300);
@@ -594,7 +595,7 @@ export class BotActions {
     const anchor = this.page(after);
     if (this.index(anchor.id) >= 2) { // the cover is left alone, even for walking past
       this.goTo(anchor.id);
-      await this.glide(anchor.id, PAGE.w - 10, PAGE.h - 4);
+      await this.glide(anchor.id, this.size.w - 10, this.size.h - 4);
     }
     await this.sleep(rand(300, 700));
     if (!this.addPair(ids, after)) return;
@@ -604,19 +605,19 @@ export class BotActions {
     if (!a || !b) return;
     // an article: headline and a byline on the left page, body text running on to the right page,
     // sometimes with a subheading or a picture. Everything stays inside the 6 mm margin.
-    const M = 6, W = PAGE.w - 2 * M, pt = pick(BODY_PT);
+    const M = 6, W = this.size.w - 2 * M, pt = pick(BODY_PT);
     this.goTo(a.id);
-    await this.glide(a.id, PAGE.w / 2, 12);
+    await this.glide(a.id, this.size.w / 2, 12);
     const head = this.addEl(a, { type: 'text', x: M, y: M + 1, w: W, h: 16, props: { text: '', font: 'Comic Code', size: pick([13, 14, 16]), bold: true, leading: 1.05 } }, { keep: true });
     this.select(head.id);
     await this.type(head.id, a.id, pick([...HEADLINES, ...TITLES]).toLowerCase());
     const by = this.addEl(a, { type: 'text', x: M, y: M + 18, w: W, h: 4, props: { text: '', font: 'Comic Code', size: 5.5, italic: true, color: '#000000' } }, { keep: true });
     await this.type(by.id, a.id, `by ${this.name}`);
-    const body1 = this.addEl(a, { type: 'text', x: M, y: M + 25, w: W, h: PAGE.h - 2 * M - 25, props: { text: '', font: 'Comic Code', size: pt, align: 'justify' } }, { keep: true });
+    const body1 = this.addEl(a, { type: 'text', x: M, y: M + 25, w: W, h: this.size.h - 2 * M - 25, props: { text: '', font: 'Comic Code', size: pt, align: 'justify' } }, { keep: true });
     this.select(body1.id);
-    await this.type(body1.id, a.id, lorem(capacity(W, PAGE.h - 2 * M - 25, pt)));
+    await this.type(body1.id, a.id, lorem(capacity(W, this.size.h - 2 * M - 25, pt)));
     this.goTo(b.id);
-    await this.glide(b.id, PAGE.w / 2, PAGE.h / 3);
+    await this.glide(b.id, this.size.w / 2, this.size.h / 3);
     let y = M + 1;
     if (chance(0.45)) {
       const pic = picture();
@@ -628,9 +629,9 @@ export class BotActions {
       await this.type(sub.id, b.id, pick(TITLES));
       y += 9;
     }
-    const body2 = this.addEl(b, { type: 'text', x: M, y, w: W, h: PAGE.h - M - y, props: { text: '', font: 'Comic Code', size: pt, align: 'justify' } }, { keep: true });
+    const body2 = this.addEl(b, { type: 'text', x: M, y, w: W, h: this.size.h - M - y, props: { text: '', font: 'Comic Code', size: pt, align: 'justify' } }, { keep: true });
     this.select(body2.id);
-    await this.type(body2.id, b.id, lorem(capacity(W, PAGE.h - M - y, pt)));
+    await this.type(body2.id, b.id, lorem(capacity(W, this.size.h - M - y, pt)));
     this.select(null);
     await this.sleep(rand(400, 900));
   }
@@ -656,7 +657,7 @@ export class BotActions {
     if (!choices.length) return;
     const to = pick(choices);
     this.goTo(a);
-    await this.glide(a, PAGE.w - 8, 4, rand(300, 600));
+    await this.glide(a, this.size.w - 8, 4, rand(300, 600));
     await this.sleep(rand(300, 700));
     if (this.index(a) !== from * 2 || to * 2 + 1 >= this.pages().length || !this.canChangePair([a, b])) return;
     const moves = [[a, to * 2], [b, to * 2 + 1]];

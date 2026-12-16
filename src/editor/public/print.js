@@ -9,7 +9,7 @@ const api = baseApi(reg, 'print');
 window.zine = api;
 
 const zine = await fetch(`/api/zines/${encodeURIComponent(q.get('zine'))}`).then((r) => r.json());
-const A7 = (zine.format || 'A7') === 'A7';
+const A7 = zine.format === 'A7';
 setFormat(zine.format);
 // the PDF page: an A4 sheet in the booklet layout (Chrome's PDF takes the default @page, not the sheets' named
 // one, so A4 has to be the default there), otherwise one zine page per PDF page at the zine's page size
