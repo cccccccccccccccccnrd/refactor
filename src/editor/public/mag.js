@@ -178,7 +178,6 @@ function build(m, startSpread = 0) {
   // a newer build (pages were added or removed) makes this one stop: its timers and pictures quit
   const gen = (m.gen = (m.gen || 0) + 1);
   const alive = () => m.alive && m.gen === gen;
-  const opening = !m.renderer;
   const { w: W, h: H } = m.live.size();
   const ids = m.live.ids();
   const n = bookletPages(ids.length);
@@ -319,7 +318,8 @@ function build(m, startSpread = 0) {
     const pic = m.pics.get(id);
     if (id == null || pic) showing[b] = id;
     const leaf = leaves[Math.floor((b - 1) / 2)];
-    show(b % 2 ? leaf.front.material : leaf.back.material, punched(pic || null, b));
+    // Real pages already share the blank texture until their artwork is ready.
+    if (pic || id == null) show(b % 2 ? leaf.front.material : leaf.back.material, punched(pic || null, b));
   }
   // pages added or removed: bind it again, at the same spread (or the nearest)
   const rebind = () => {
@@ -333,7 +333,16 @@ function build(m, startSpread = 0) {
   // the open spread first, then the rest, and again whenever a page changes
   const lp = { on: !!m.live, dirty: new Set(), busy: false, failed: 0, last: new Map(), end: 0, cost: 60 };
   const GAP = 700; // ms: one page isn't drawn again sooner than this
-  const near = () => { const l = spread * 2, r = l + 1; return [l, r, l - 1, r + 1, l - 2, r + 2].filter((b) => b >= 1 && b <= n); };
+  // A turn exposes both sides of the leaf and the paper underneath it.
+  function nearby() {
+    const pages = [];
+    for (let d = 0; d < 10; d++) {
+      const left = spread * 2 - d, right = spread * 2 + 1 + d;
+      if (left >= 1) pages.push(left);
+      if (right <= n) pages.push(right);
+    }
+    return pages;
+  }
   lp.all = () => { for (let b = 1; b <= n; b++) lp.dirty.add(b); pump(); };
   // the pages showing another page than they should (pages moved, or not drawn yet)
   lp.stale = () => {
@@ -371,21 +380,26 @@ function build(m, startSpread = 0) {
   const held = () => { lastInput = performance.now(); };
   addEventListener('keydown', held, true);
   addEventListener('pointerdown', held, true);
+  function schedulePump(delay) {
+    clearTimeout(lp.timer);
+    lp.timer = setTimeout(pump, delay);
+  }
   async function pump() {
+    clearTimeout(lp.timer);
     if (lp.busy || !lp.on || !alive() || !lp.dirty.size) return;
-    // Never hold a newly visible blank page behind the background drawing delay.
-    const warm = near().some(b => showing[b] === undefined && lp.dirty.has(b) &&
-      ((opening && !lastInput) || b === spread * 2 || b === spread * 2 + 1));
-    if (!warm && (drag || leaves.some((l) => l.moving) || performance.now() - lastInput < 2500)) return setTimeout(pump, 150);
-    // a budget: after a drawing that took d ms, at least 4·d ms for everything else (≤ 20 % of the time)
-    const now = performance.now();
-    const rest = warm ? 0 : lp.end + 4 * lp.cost - now;
-    if (rest > 0) return setTimeout(pump, rest);
-    // the open spread and its neighbours first; further off only pages showing nothing yet (white, after a
-    // rebuild): edits there wait until you get near them
-    const ready = (b) => warm || now - (lp.last.get(b) || 0) >= GAP;
-    const b = near().find((x) => lp.dirty.has(x) && ready(x)) ?? [...lp.dirty].find((x) => showing[x] === undefined && ready(x));
-    if (b == null) return setTimeout(pump, 300);
+    // Prepare missing faces ahead of the wheel. Only re-drawing existing artwork can wait.
+    const near = nearby();
+    const missing = b => showing[b] === undefined && lp.dirty.has(b);
+    let b = near.find(missing);
+    if (b == null) {
+      const now = performance.now();
+      if (drag || leaves.some(l => l.moving) || now - lastInput < 2500) return schedulePump(100);
+      const rest = lp.end + 4 * lp.cost - now;
+      if (rest > 0) return schedulePump(Math.min(100, rest));
+      b = near.find(i => lp.dirty.has(i) && now - (lp.last.get(i) || 0) >= GAP)
+        ?? [...lp.dirty].find(missing);
+      if (b == null) return schedulePump(300);
+    }
     lp.dirty.delete(b);
     lp.busy = true;
     const t0 = performance.now();
@@ -413,7 +427,7 @@ function build(m, startSpread = 0) {
       lp.end = performance.now();
       lp.cost = lp.cost * 0.6 + Math.min(1500, lp.end - t0) * 0.4; // the first one also fetches the styles: capped
       lp.busy = false;
-      if (alive()) setTimeout(pump, 16);
+      if (alive()) schedulePump(0);
     }
   }
 
@@ -531,6 +545,7 @@ function build(m, startSpread = 0) {
       if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) animate(leaf, to, dir, FLIP_MS, g);
     }
     spread = s;
+    if (!lp.busy && lp.dirty.size) schedulePump(0);
     where();
     need();
   };
@@ -773,6 +788,7 @@ function build(m, startSpread = 0) {
   addEventListener('keydown', onKey, true);
   addEventListener('resize', resize);
   m.cleanup = () => {
+    clearTimeout(lp.timer);
     removeEventListener('keydown', onKey, true);
     removeEventListener('resize', resize);
     removeEventListener('keydown', held, true);

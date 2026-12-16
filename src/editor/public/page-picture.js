@@ -159,6 +159,12 @@ export async function pagePicture(page, { w, h, px }) {
   img.decoding = 'sync';
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await img.decode();
+  // Check WebGL eligibility on one pixel without synchronously reading back the full page texture.
+  const probe = document.createElement('canvas');
+  probe.width = probe.height = 1;
+  const check = probe.getContext('2d', { willReadFrequently: true });
+  check.drawImage(img, 0, 0, 1, 1, 0, 0, 1, 1);
+  check.getImageData(0, 0, 1, 1);
   const c = document.createElement('canvas');
   c.width = Math.round(w * px);
   c.height = Math.round(h * px);
@@ -166,6 +172,5 @@ export async function pagePicture(page, { w, h, px }) {
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(img, 0, 0, c.width, c.height);
-  g.getImageData(0, 0, 1, 1); // throws if the browser marked the drawing unusable: better now than in WebGL
   return c;
 }
