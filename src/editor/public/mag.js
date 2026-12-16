@@ -347,7 +347,10 @@ function build(m, startSpread = 0) {
   // the pages showing another page than they should (pages moved, or not drawn yet)
   lp.stale = () => {
     const ids = m.live.ids();
-    for (let b = 1; b <= n; b++) if (wantAt(b, ids) !== showing[b]) lp.dirty.add(b);
+    for (let b = 1; b <= n; b++) {
+      const id = wantAt(b, ids);
+      if (id !== showing[b] || m.pics.get(id)?.width < Math.round(W * livePx())) lp.dirty.add(b);
+    }
     pump();
   };
   m.pageChanged = (id) => {
@@ -359,7 +362,7 @@ function build(m, startSpread = 0) {
         const count = m.live.ids().length;
         if (bookletPages(count) !== n) return rebind();
         order = readingOrder(count);
-        where();
+        where(true);
         lp.stale();
       }, 250);
       return;
@@ -390,14 +393,17 @@ function build(m, startSpread = 0) {
     // Prepare missing faces ahead of the wheel. Only re-drawing existing artwork can wait.
     const near = nearby();
     const missing = b => showing[b] === undefined && lp.dirty.has(b);
-    let b = near.find(missing);
+    // During motion prioritize the exposed faces and next two turns, not distant artwork.
+    const moving = drag || leaves.some(l => l.moving);
+    let b = (moving ? near.slice(0, 10) : near).find(missing);
+    if (!moving && b == null) b = [...lp.dirty].find(missing);
     if (b == null) {
       const now = performance.now();
-      if (drag || leaves.some(l => l.moving) || now - lastInput < 2500) return schedulePump(100);
+      if (moving) return schedulePump(100);
       const rest = lp.end + 4 * lp.cost - now;
       if (rest > 0) return schedulePump(Math.min(100, rest));
-      b = near.find(i => lp.dirty.has(i) && now - (lp.last.get(i) || 0) >= GAP)
-        ?? [...lp.dirty].find(missing);
+      const refresh = now - lastInput < 2500 ? [spread * 2, spread * 2 + 1] : near;
+      b = refresh.find(i => lp.dirty.has(i) && now - (lp.last.get(i) || 0) >= GAP);
       if (b == null) return schedulePump(300);
     }
     lp.dirty.delete(b);
@@ -407,10 +413,15 @@ function build(m, startSpread = 0) {
       const idx = order[b - 1];
       const node = idx == null ? null : m.live.node(idx);
       if (node) {
-        const pic = await pagePicture(node, { w: W, h: H, px: livePx() });
+        // Cache lightweight turning faces; redraw at screen resolution once settled.
+        const full = livePx();
+        const preview = showing[b] === undefined && b !== spread * 2 && b !== spread * 2 + 1;
+        const px = preview ? 4 : full;
+        const pic = await pagePicture(node, { w: W, h: H, px });
         if (!alive()) return;
         m.pics.set(m.live.ids()[idx], pic);
         showing[b] = m.live.ids()[idx];
+        if (px < full) lp.dirty.add(b);
         const leaf = leaves[Math.floor((b - 1) / 2)];
         show(b % 2 ? leaf.front.material : leaf.back.material, punched(pic, b));
         lp.failed = 0;
@@ -531,18 +542,27 @@ function build(m, startSpread = 0) {
     leaf.gTo = g;
     leaf.dir = dir;
     leaf.t0 = performance.now();
+    leaf.elapsed = 0;
     leaf.ms = ms * Math.max(0.35, Math.abs(to - leaf.angle) / Math.PI);
     leaf.moving = true;
     need();
   };
-  const go = (s) => {
+  let turnRate = 1;
+  const go = (s, rate = 1) => {
     // past either end the closed booklet turns over: back from the front cover shows the back cover, and on
     s = s < 0 ? L : s > L ? 0 : s;
     if (s === spread) return;
     const dir = s > spread ? 1 : -1;
+    turnRate = rate;
     for (const leaf of leaves) {
       const to = restAngle(leaf.k, s), g = restSag(s, leaf.k);
-      if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) animate(leaf, to, dir, FLIP_MS, g);
+      // A neighbouring sheet joining the turn must not restart one already in flight.
+      if (rate > 1 && leaf.moving && (leaf.k < spread) === (leaf.k < s)) {
+        leaf.to = to;
+        leaf.gTo = g;
+      } else if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) {
+        animate(leaf, to, dir, FLIP_MS, g);
+      }
     }
     spread = s;
     if (!lp.busy && lp.dirty.size) schedulePump(0);
@@ -626,19 +646,20 @@ function build(m, startSpread = 0) {
   });
   // laid out flat, side by side, each one as wide as it is: away from the middle they get smaller and fainter,
   // but never run into each other
-  function where() {
-    items.forEach((b, s) => {
-      b.innerHTML = label(s); // numbers only, and the blank pages' invisible placeholder
-      b.classList.toggle('on', s === spread);
-      b.setAttribute('aria-selected', String(s === spread));
-    });
+  let width;
+  function where(relabel = false) {
+    if (relabel) {
+      items.forEach((b, s) => { b.innerHTML = label(s); });
+      width = items.map(b => b.offsetWidth);
+    }
     const half = wheel.clientWidth / 2;
-    const width = items.map((b) => b.offsetWidth);
     const x = [];
     x[spread] = 0;
     for (let s = spread + 1; s <= L; s++) x[s] = x[s - 1] + wheelStep(s - spread, width[s - 1], width[s]);
     for (let s = spread - 1; s >= 0; s--) x[s] = x[s + 1] - wheelStep(spread - s, width[s + 1], width[s]);
     items.forEach((b, s) => {
+      b.classList.toggle('on', s === spread);
+      b.setAttribute('aria-selected', String(s === spread));
       const k = wheelScale(s - spread);
       const seen = Math.abs(x[s]) < half;
       b.style.transform = `translateX(-50%) translateX(${x[s].toFixed(1)}px) scale(${k.toFixed(3)})`;
@@ -648,28 +669,52 @@ function build(m, startSpread = 0) {
   }
   // the first placement without the slide: the numbers start where they belong
   wheel.classList.add('still');
-  where();
+  where(true);
   requestAnimationFrame(() => requestAnimationFrame(() => wheel.classList.remove('still')));
   // Stop at the covers rather than wrapping on momentum.
+  let lastTurn = -Infinity;
   const scrub = delta => {
     held();
-    go(Math.max(0, Math.min(L, spread + delta)));
+    const interval = lastInput - lastTurn;
+    lastTurn = lastInput;
+    const rate = Math.abs(delta) > 1 ? 2.5 : Math.min(3, Math.max(1, 300 / interval));
+    go(Math.max(0, Math.min(L, spread + delta)), rate);
   };
-  let wheelAt = -Infinity, lastDelta = 0, travel = 0;
+  let lastDelta = -Infinity, lastX = 0, distance = 0, turns = 0, falling = 0;
+  let vertical = 0, verticalAt = -Infinity;
   const onWheel = e => {
     if (e.ctrlKey) return;
     e.preventDefault();
     if (drag) return;
-    const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    const d = horizontal ? e.deltaX : e.deltaY;
-    if (e.timeStamp - lastDelta > 150 || d * travel < 0) travel = 0;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientWidth : 1;
+    const x = e.deltaX * unit, y = e.deltaY * unit;
+    const fresh = e.timeStamp - lastDelta > 125;
     lastDelta = e.timeStamp;
-    if (lastDelta - wheelAt < (horizontal ? 150 : 100)) return;
-    travel += e.deltaMode ? d * 16 : d;
-    if (Math.abs(travel) < (horizontal ? 40 : 10)) return;
-    wheelAt = lastDelta;
-    scrub(Math.sign(travel));
-    travel = 0;
+    if (fresh || x * lastX < 0) {
+      distance = turns = falling = vertical = lastX = 0;
+    }
+    if (Math.abs(x) > Math.abs(y)) {
+      // A small intentional swipe turns once. Only sustained travel earns more turns.
+      const dx = Math.abs(x);
+      falling = dx < Math.abs(lastX) ? falling + 1 : dx > Math.abs(lastX) ? 0 : falling;
+      lastX = x;
+      if (turns && (falling >= 3 || dx < 2)) return;
+      distance += Math.min(dx, 100);
+      const threshold = turns === 0 ? 18 : turns === 1 ? 300 : 210;
+      if (distance < threshold) return;
+      distance -= threshold;
+      turns++;
+      scrub(Math.sign(x));
+    } else {
+      if ((turns && x) || e.timeStamp - verticalAt < 100) return;
+      if (vertical * y < 0) vertical = 0;
+      vertical += y;
+      if (Math.abs(vertical) < 10) return;
+      verticalAt = e.timeStamp;
+      held();
+      go(Math.max(0, Math.min(L, spread + Math.sign(vertical))));
+      vertical = 0;
+    }
   };
   wheel.addEventListener('wheel', onWheel, { passive: false });
 
@@ -761,7 +806,10 @@ function build(m, startSpread = 0) {
       if (turn) {
         d.leaf.to = NaN; // go() moves it on from where it was let go (and the others to their new rest)
         go(spread + (d.toLeft ? 1 : -1));
-      } else animate(d.leaf, restAngle(d.leaf.k, spread), d.toLeft ? -1 : 1);
+      } else {
+        turnRate = 1;
+        animate(d.leaf, restAngle(d.leaf.k, spread), d.toLeft ? -1 : 1);
+      }
       return;
     }
     if (Math.abs(e.clientX - d.x) < 6 && Math.abs(e.clientY - d.y) < 6) go(spread + d.side); // a click: that side's page turns
@@ -807,7 +855,9 @@ function build(m, startSpread = 0) {
     let busy = false;
     for (const leaf of leaves) {
       if (leaf.moving) {
-        const t = Math.min(1, (now - leaf.t0) / leaf.ms);
+        leaf.elapsed += Math.max(0, now - leaf.t0) * turnRate;
+        leaf.t0 = now;
+        const t = Math.min(1, leaf.elapsed / leaf.ms);
         leaf.angle = leaf.from + (leaf.to - leaf.from) * ease(t);
         leaf.g = leaf.gFrom + (leaf.gTo - leaf.gFrom) * ease(t);
         if (t >= 1) leaf.moving = false;
@@ -819,7 +869,7 @@ function build(m, startSpread = 0) {
     stapled();
     // follow the spread
     const tx = targetX();
-    if (Math.abs(view.tx - tx) > 0.05) { view.tx += (tx - view.tx) * 0.08; busy = true; } else view.tx = tx;
+    if (Math.abs(view.tx - tx) > 0.05) { view.tx += (tx - view.tx) * (1 - 0.92 ** turnRate); busy = true; } else view.tx = tx;
     placeCamera();
     renderer.render(scene, camera);
     placeOverlay();
