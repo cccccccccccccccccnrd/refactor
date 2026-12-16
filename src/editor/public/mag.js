@@ -379,8 +379,8 @@ function build(m, startSpread = 0) {
   const livePx = () => Math.min(PX, Math.max(4, m.pxPerMm * Math.min(devicePixelRatio || 1, 2) * 1.15));
   // drawing a page blocks the browser for a moment (more on slow machines): while someone flips through
   // (keys, clicks, drags, scrolling), background updates wait until 2.5 s after the last input
-  let lastInput = 0, glide;
-  const held = () => { clearTimeout(glide); lastInput = performance.now(); };
+  let lastInput = 0;
+  const held = () => { lastInput = performance.now(); };
   addEventListener('keydown', held, true);
   addEventListener('pointerdown', held, true);
   function schedulePump(delay) {
@@ -542,28 +542,18 @@ function build(m, startSpread = 0) {
     leaf.gTo = g;
     leaf.dir = dir;
     leaf.t0 = performance.now();
-    leaf.elapsed = 0;
     leaf.ms = ms * Math.max(0.35, Math.abs(to - leaf.angle) / Math.PI);
     leaf.moving = true;
     need();
   };
-  let turnRate = 1;
-  const go = (s, rate = 1) => {
-    clearTimeout(glide);
+  const go = (s) => {
     // past either end the closed booklet turns over: back from the front cover shows the back cover, and on
     s = s < 0 ? L : s > L ? 0 : s;
     if (s === spread) return;
     const dir = s > spread ? 1 : -1;
-    turnRate = rate;
     for (const leaf of leaves) {
       const to = restAngle(leaf.k, s), g = restSag(s, leaf.k);
-      // A neighbouring sheet joining the turn must not restart one already in flight.
-      if (rate > 1 && leaf.moving && (leaf.k < spread) === (leaf.k < s)) {
-        leaf.to = to;
-        leaf.gTo = g;
-      } else if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) {
-        animate(leaf, to, dir, FLIP_MS, g);
-      }
+      if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) animate(leaf, to, dir, FLIP_MS, g);
     }
     spread = s;
     if (!lp.busy && lp.dirty.size) schedulePump(0);
@@ -672,88 +662,43 @@ function build(m, startSpread = 0) {
   wheel.classList.add('still');
   where(true);
   requestAnimationFrame(() => requestAnimationFrame(() => wheel.classList.remove('still')));
-  // Stop at the covers rather than wrapping on momentum.
-  let lastTurn = -Infinity;
-  const scrub = delta => {
-    held();
-    const interval = lastInput - lastTurn;
-    lastTurn = lastInput;
-    const rate = Math.abs(delta) > 1 ? 2.5 : Math.min(3, Math.max(1, 300 / interval));
-    go(Math.max(0, Math.min(L, spread + delta)), rate);
-  };
-  // Carry a fast multi-page flick one more step, never a single turn.
-  const coast = velocity => {
-    if (Math.abs(velocity) < 0.6 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    glide = setTimeout(() => scrub(Math.sign(velocity)), Math.max(105, 175 / Math.abs(velocity)));
-  };
-  let lastDelta = -Infinity, lastX = 0, distance = 0, turns = 0, falling = 0;
-  let vertical = 0, verticalAt = -Infinity;
+  // A trackpad keeps sending deltas after release. Count the whole burst as one turn.
+  let lastDelta = -Infinity, travel = 0, turned = false;
   const onWheel = e => {
     if (e.ctrlKey) return;
     e.preventDefault();
     if (drag) return;
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientWidth : 1;
-    const x = e.deltaX * unit, y = e.deltaY * unit;
-    const dt = e.timeStamp - lastDelta;
-    const fresh = dt > 125;
+    const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    const delta = horizontal ? e.deltaX : e.deltaY;
+    if (e.timeStamp - lastDelta > 150) {
+      travel = 0;
+      turned = false;
+    }
     lastDelta = e.timeStamp;
-    if (fresh || x * lastX < 0) {
-      clearTimeout(glide);
-      distance = turns = falling = vertical = lastX = 0;
-    }
-    if (Math.abs(x) > Math.abs(y)) {
-      // A small intentional swipe turns once. Only sustained travel earns more turns.
-      const dx = Math.abs(x);
-      falling = dx < Math.abs(lastX) ? falling + 1 : dx > Math.abs(lastX) ? 0 : falling;
-      lastX = x;
-      if (turns && (falling >= 3 || dx < 2)) return;
-      clearTimeout(glide);
-      distance += Math.min(dx, 100);
-      const threshold = turns === 0 ? 18 : turns === 1 ? 300 : 210;
-      if (distance >= threshold) {
-        distance -= threshold;
-        turns++;
-        scrub(Math.sign(x));
-      }
-      if (turns > 1) coast(x / Math.max(dt, 8));
-    } else {
-      if ((turns && x) || e.timeStamp - verticalAt < 100) return;
-      if (vertical * y < 0) vertical = 0;
-      vertical += y;
-      if (e.currentTarget !== wheel && Math.abs(vertical) < 10) return;
-      if (!vertical) return;
-      verticalAt = e.timeStamp;
-      scrub(Math.sign(vertical));
-      vertical = 0;
-    }
+    if (turned) return;
+    travel += e.deltaMode ? delta * 18 : delta;
+    if (Math.abs(travel) < (horizontal ? 18 : 10)) return;
+    turned = true;
+    held();
+    go(spread + Math.sign(travel));
   };
   wheel.addEventListener('wheel', onWheel, { passive: false });
 
-  let startX, scrubbed, sampleX, sampleTime, velocity, dragged;
+  let startX, scrubbed;
   wheel.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0) return;
     e.target.setPointerCapture(e.pointerId);
-    startX = sampleX = e.clientX;
-    sampleTime = e.timeStamp;
-    velocity = dragged = 0;
+    startX = e.clientX;
     scrubbed = false;
   };
   wheel.onpointermove = e => {
-    if (startX == null || !e.isPrimary || !e.buttons) return;
-    velocity = (sampleX - e.clientX) / Math.max(8, e.timeStamp - sampleTime);
-    sampleX = e.clientX;
-    sampleTime = e.timeStamp;
-    const steps = Math.trunc((startX - e.clientX) / 28);
-    if (!steps) return;
+    if (startX == null || scrubbed || !e.isPrimary || !e.buttons) return;
+    const dx = startX - e.clientX;
+    if (Math.abs(dx) < 28) return;
     scrubbed = true;
-    dragged = steps * dragged < 0 ? steps : dragged + steps;
-    startX -= steps * 28;
-    scrub(steps);
+    go(spread + Math.sign(dx));
   };
-  wheel.onpointerup = wheel.onpointercancel = e => {
-    if (e.type === 'pointerup' && Math.abs(dragged) > 1 && dragged * velocity > 0 && e.timeStamp - sampleTime < 70) coast(velocity);
-    startX = null;
-  };
+  wheel.onpointerup = wheel.onpointercancel = () => { startX = null; };
   wheel.addEventListener('click', e => {
     if (scrubbed && e.detail) e.stopPropagation();
   }, true);
@@ -822,17 +767,21 @@ function build(m, startSpread = 0) {
     if (d.orbit) return;
     if (d.leaf) {
       const flick = d.toLeft ? -d.vx : d.vx;
-      const turn = (d.f || 0) > 0.5 || flick > 0.5;
+      const turn = e.type !== 'pointercancel' && ((d.f || 0) > 0.5 || flick > 0.5);
       if (turn) {
         d.leaf.to = NaN; // go() moves it on from where it was let go (and the others to their new rest)
         go(spread + (d.toLeft ? 1 : -1));
       } else {
-        turnRate = 1;
         animate(d.leaf, restAngle(d.leaf.k, spread), d.toLeft ? -1 : 1);
       }
       return;
     }
-    if (Math.abs(e.clientX - d.x) < 6 && Math.abs(e.clientY - d.y) < 6) go(spread + d.side); // a click: that side's page turns
+    if (e.type === 'pointercancel') return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    // At a cover there is no loose leaf to drag. Turn the whole booklet instead.
+    if (Math.abs(dx) >= 28 && Math.abs(dx) > Math.abs(dy) &&
+        ((spread === 0 && dx > 0) || (spread === L && dx < 0))) go(spread - Math.sign(dx));
+    else if (Math.abs(dx) < 6 && Math.abs(dy) < 6) go(spread + d.side);
   };
   const onKey = (e) => {
     if (e.target.closest?.('input, textarea, [contenteditable]')) return;
@@ -857,7 +806,6 @@ function build(m, startSpread = 0) {
   addEventListener('keydown', onKey, true);
   addEventListener('resize', resize);
   m.cleanup = () => {
-    clearTimeout(glide);
     clearTimeout(lp.timer);
     removeEventListener('keydown', onKey, true);
     removeEventListener('resize', resize);
@@ -876,9 +824,7 @@ function build(m, startSpread = 0) {
     let busy = false;
     for (const leaf of leaves) {
       if (leaf.moving) {
-        leaf.elapsed += Math.max(0, now - leaf.t0) * turnRate;
-        leaf.t0 = now;
-        const t = Math.min(1, leaf.elapsed / leaf.ms);
+        const t = Math.max(0, Math.min(1, (now - leaf.t0) / leaf.ms));
         leaf.angle = leaf.from + (leaf.to - leaf.from) * ease(t);
         leaf.g = leaf.gFrom + (leaf.gTo - leaf.gFrom) * ease(t);
         if (t >= 1) leaf.moving = false;
@@ -890,7 +836,7 @@ function build(m, startSpread = 0) {
     stapled();
     // follow the spread
     const tx = targetX();
-    if (Math.abs(view.tx - tx) > 0.05) { view.tx += (tx - view.tx) * (1 - 0.92 ** turnRate); busy = true; } else view.tx = tx;
+    if (Math.abs(view.tx - tx) > 0.05) { view.tx += (tx - view.tx) * 0.08; busy = true; } else view.tx = tx;
     placeCamera();
     renderer.render(scene, camera);
     placeOverlay();
