@@ -247,19 +247,17 @@ body.offline #stage::before {
   --s: 1;
   display: flex; flex-direction: column; align-items: center; gap: 56px;
   /* top: the first page starts as far below the toolbar as the toolbar is below the window's top (16 px):
-     16 + 40 (toolbar) + 16 = 72 for the page, minus its label row (22) and the gap under it (10) */
+     16 + 40 (toolbar) + 16 = 72 for the page, minus its label row (27) and the gap under it (5) */
   width: max-content; min-width: 100%; padding: 40px 32px 40vh;
 }
-.spread { display: flex; flex-direction: column; gap: 10px; }
+.spread { display: flex; flex-direction: column; gap: 5px; }
 .spread-head {
-  display: flex; align-items: center; gap: 8px; min-height: 22px;
+  display: flex; align-items: center; gap: 8px; min-height: 27px;
   color: var(--ink-3); font-size: 11px; text-transform: lowercase; letter-spacing: 0.08em;
 }
 .spread.cover .spread-head .num { color: var(--ink); }
 .spread-head .spacer { flex: 1; }
-.spread-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 160ms; }
-.spread:hover .spread-actions, .spread-actions:focus-within { opacity: 1; }
-.spread-head button { text-transform: none; letter-spacing: 0; }
+.spread-actions { display: flex; align-items: center; gap: 6px; font-size: 1rem; letter-spacing: 0; }
 /* who is on this spread right now */
 .who { display: flex; gap: 4px; text-transform: none; letter-spacing: 0; }
 .chip { padding: 0 8px; border-radius: 999px; line-height: 16px; font-size: 11px; color: var(--ink-2); background: var(--gloss), rgb(0 0 0 / 0.6); border: 1px solid var(--glass-edge); }
@@ -536,7 +534,8 @@ dialog .row input { flex: 1; }
   .spread-pages { flex-direction: column; gap: 24px; box-shadow: none; }
   .spread-pages .slot + .slot::before { display: none; }
   .slot .page { box-shadow: 0 1em 3em rgb(0 0 0 / 0.8); }
-  .spread-actions { opacity: 1; }
+  .spread-head .page-prefix { display: none; }
+  .spread-actions button:not(.round) { padding-inline: 7px; }
   #panel { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 42vh; transform: translateY(16px); }
 }
 
