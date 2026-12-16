@@ -379,8 +379,8 @@ function build(m, startSpread = 0) {
   const livePx = () => Math.min(PX, Math.max(4, m.pxPerMm * Math.min(devicePixelRatio || 1, 2) * 1.15));
   // drawing a page blocks the browser for a moment (more on slow machines): while someone flips through
   // (keys, clicks, drags, scrolling), background updates wait until 2.5 s after the last input
-  let lastInput = 0;
-  const held = () => { lastInput = performance.now(); };
+  let lastInput = 0, glide;
+  const held = () => { clearTimeout(glide); lastInput = performance.now(); };
   addEventListener('keydown', held, true);
   addEventListener('pointerdown', held, true);
   function schedulePump(delay) {
@@ -549,6 +549,7 @@ function build(m, startSpread = 0) {
   };
   let turnRate = 1;
   const go = (s, rate = 1) => {
+    clearTimeout(glide);
     // past either end the closed booklet turns over: back from the front cover shows the back cover, and on
     s = s < 0 ? L : s > L ? 0 : s;
     if (s === spread) return;
@@ -680,6 +681,11 @@ function build(m, startSpread = 0) {
     const rate = Math.abs(delta) > 1 ? 2.5 : Math.min(3, Math.max(1, 300 / interval));
     go(Math.max(0, Math.min(L, spread + delta)), rate);
   };
+  // Carry a fast multi-page flick one more step, never a single turn.
+  const coast = velocity => {
+    if (Math.abs(velocity) < 0.6 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    glide = setTimeout(() => scrub(Math.sign(velocity)), Math.max(105, 175 / Math.abs(velocity)));
+  };
   let lastDelta = -Infinity, lastX = 0, distance = 0, turns = 0, falling = 0;
   let vertical = 0, verticalAt = -Infinity;
   const onWheel = e => {
@@ -688,9 +694,11 @@ function build(m, startSpread = 0) {
     if (drag) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientWidth : 1;
     const x = e.deltaX * unit, y = e.deltaY * unit;
-    const fresh = e.timeStamp - lastDelta > 125;
+    const dt = e.timeStamp - lastDelta;
+    const fresh = dt > 125;
     lastDelta = e.timeStamp;
     if (fresh || x * lastX < 0) {
+      clearTimeout(glide);
       distance = turns = falling = vertical = lastX = 0;
     }
     if (Math.abs(x) > Math.abs(y)) {
@@ -699,41 +707,53 @@ function build(m, startSpread = 0) {
       falling = dx < Math.abs(lastX) ? falling + 1 : dx > Math.abs(lastX) ? 0 : falling;
       lastX = x;
       if (turns && (falling >= 3 || dx < 2)) return;
+      clearTimeout(glide);
       distance += Math.min(dx, 100);
       const threshold = turns === 0 ? 18 : turns === 1 ? 300 : 210;
-      if (distance < threshold) return;
-      distance -= threshold;
-      turns++;
-      scrub(Math.sign(x));
+      if (distance >= threshold) {
+        distance -= threshold;
+        turns++;
+        scrub(Math.sign(x));
+      }
+      if (turns > 1) coast(x / Math.max(dt, 8));
     } else {
       if ((turns && x) || e.timeStamp - verticalAt < 100) return;
       if (vertical * y < 0) vertical = 0;
       vertical += y;
-      if (Math.abs(vertical) < 10) return;
+      if (e.currentTarget !== wheel && Math.abs(vertical) < 10) return;
+      if (!vertical) return;
       verticalAt = e.timeStamp;
-      held();
-      go(Math.max(0, Math.min(L, spread + Math.sign(vertical))));
+      scrub(Math.sign(vertical));
       vertical = 0;
     }
   };
   wheel.addEventListener('wheel', onWheel, { passive: false });
 
-  let startX, scrubbed;
+  let startX, scrubbed, sampleX, sampleTime, velocity, dragged;
   wheel.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0) return;
     e.target.setPointerCapture(e.pointerId);
-    startX = e.clientX;
+    startX = sampleX = e.clientX;
+    sampleTime = e.timeStamp;
+    velocity = dragged = 0;
     scrubbed = false;
   };
   wheel.onpointermove = e => {
     if (startX == null || !e.isPrimary || !e.buttons) return;
+    velocity = (sampleX - e.clientX) / Math.max(8, e.timeStamp - sampleTime);
+    sampleX = e.clientX;
+    sampleTime = e.timeStamp;
     const steps = Math.trunc((startX - e.clientX) / 28);
     if (!steps) return;
     scrubbed = true;
+    dragged = steps * dragged < 0 ? steps : dragged + steps;
     startX -= steps * 28;
     scrub(steps);
   };
-  wheel.onpointerup = wheel.onpointercancel = () => { startX = null; };
+  wheel.onpointerup = wheel.onpointercancel = e => {
+    if (e.type === 'pointerup' && Math.abs(dragged) > 1 && dragged * velocity > 0 && e.timeStamp - sampleTime < 70) coast(velocity);
+    startX = null;
+  };
   wheel.addEventListener('click', e => {
     if (scrubbed && e.detail) e.stopPropagation();
   }, true);
@@ -837,6 +857,7 @@ function build(m, startSpread = 0) {
   addEventListener('keydown', onKey, true);
   addEventListener('resize', resize);
   m.cleanup = () => {
+    clearTimeout(glide);
     clearTimeout(lp.timer);
     removeEventListener('keydown', onKey, true);
     removeEventListener('resize', resize);
