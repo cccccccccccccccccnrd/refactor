@@ -1,5 +1,3 @@
-import { wheelScale, wheelStep } from '/wheel.js';
-
 export default function versions(zine) {
   if (zine.mode !== 'editor') return;
   const { h } = zine;
@@ -18,9 +16,6 @@ export default function versions(zine) {
   document.body.append(wheel, dialog);
   let history = [], more = false, loading = false, selected = 0, request, head, lastRequest = 0;
 
-  const offsets = [0];
-  for (let d = 1; d <= 4; d++) offsets.push(offsets[d - 1] + wheelStep(d, 30, 30));
-
   function draw() {
     const index = history.findIndex(item => item.n === selected);
     wheel.hidden = !history.length;
@@ -29,7 +24,7 @@ export default function versions(zine) {
       send('older', history.at(-1).n);
     }
     const keep = new Set();
-    for (let i = Math.max(0, index - offsets.length + 1); i < Math.min(history.length, index + offsets.length); i++) {
+    for (let i = Math.max(0, index - 4); i < Math.min(history.length, index + 5); i++) {
       const { n, at } = history[i];
       let button = track.querySelector(`[data-version="${n}"]`);
       if (!button) {
@@ -41,7 +36,7 @@ export default function versions(zine) {
       if (!n) button.textContent = !selected && head ? number(head) : 'live';
       keep.add(button);
       const d = i - index, distance = Math.abs(d);
-      button.style.transform = `translateY(${Math.sign(d) * offsets[distance]}px) scale(${wheelScale(d)})`;
+      button.style.transform = `translateY(${d * (30 - distance * 1.6)}px) scale(${1 - distance * 0.1})`;
       button.style.opacity = String(1 - distance * 0.21);
       button.setAttribute('aria-selected', String(d === 0));
     }
