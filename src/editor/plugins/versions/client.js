@@ -7,8 +7,8 @@ export default function versions(zine) {
   const wheel = h('aside.version-wheel', { hidden: true }, track);
   const stack = h('div.version-doc');
   const pages = h('div.version-pages', stack);
-  const info = h('span', { role: 'status' });
-  const count = h('span');
+  const version = h('span'), timestamp = h('span'), count = h('span');
+  const info = h('span', { role: 'status' }, version, timestamp, count);
   const live = h('button', { onclick: close }, 'live');
   const restore = h('button.accent', { onclick: restoreVersion }, 'restore');
   const dialog = h('dialog.version-preview', { 'aria-label': 'Version preview' },
@@ -67,8 +67,9 @@ export default function versions(zine) {
     restore.hidden = !zine.admin;
     restore.disabled = true;
     const date = new Date(history.find(item => item.n === n).at);
-    const time = date.toDateString() === new Date().toDateString() ? date.toLocaleTimeString() : date.toLocaleString();
-    info.replaceChildren(h('span', `version ${number(n)}`), h('span', time));
+    version.textContent = `version ${number(n)}`;
+    timestamp.textContent = date.toLocaleString();
+    count.textContent = '';
     draw();
     clearTimeout(request);
     request = setTimeout(() => {
@@ -93,7 +94,6 @@ export default function versions(zine) {
       layout(doc);
     }
     count.textContent = `${doc.pages.length} pages`;
-    info.append(count);
     restore.disabled = false;
   }
 
@@ -180,7 +180,7 @@ export default function versions(zine) {
     if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyZ') {
       if (!history[1]) zine.toast('No earlier versions');
       else step(1);
-    } else if (e.target === track && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+    } else if ((e.target === track || track.matches(':hover')) && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
       step(e.key === 'ArrowDown' ? 1 : -1);
     } else if (e.target === track && e.key === 'Enter' && !selected) select(history[1]?.n);
     else return;
