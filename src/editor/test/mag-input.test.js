@@ -16,7 +16,7 @@ function replay() {
 
 test('sustained scrolling turns repeatedly without waiting for another swipe', () => {
   const send = replay();
-  assert.deepEqual(send(Array(16).fill(38)), [1, 1, 1]);
+  assert.deepEqual(send(Array(16).fill(38)), [1, 1]);
   assert.deepEqual(send(Array(16).fill(0), 200, -32), [-1, -1, -1]);
   assert.deepEqual(send([1, 1, 1], 0, -1), []);
 });
@@ -31,10 +31,15 @@ test('repeated pushes can interrupt momentum without waiting for a turn to finis
 
 test('small motion accumulates; vertical scrolling and discrete wheel notches work', () => {
   const send = replay();
-  assert.deepEqual(send([3, 5]), []);
+  assert.deepEqual(send([3, 5, 8]), []);
   assert.deepEqual(send([4]), [1]);
   assert.deepEqual(send([0, 0, 0, 0], 200, -8), [-1]);
   assert.deepEqual(send([0, 0], 200, 1, 1), [1, 1]);
+});
+
+test('a short horizontal swipe and its fading momentum turn just once', () => {
+  const send = replay();
+  assert.deepEqual(send([12, 14, 25, 20, 16, 13, 10, 8, 6, 4, 2, 1]), [1]);
 });
 
 test('a stray vertical pixel cannot lock out a horizontal gesture', () => {

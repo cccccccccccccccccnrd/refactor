@@ -16,8 +16,9 @@ export function wheelGesture() {
     if (direction * delta < 0 || travel * delta < 0) direction = travel = 0;
     travel += delta;
     if (direction) {
-      if (timeStamp - turnedAt < 100 || Math.abs(travel) < 80) return 0;
-    } else if (Math.abs(travel) < (horizontal ? 12 : 8)) return 0;
+      if (timeStamp - turnedAt < (horizontal ? 135 : 100)) return 0;
+      if (Math.abs(travel) < (horizontal ? 150 : 80)) return 0;
+    } else if (Math.abs(travel) < (horizontal ? 20 : 8)) return 0;
     turnedAt = timeStamp;
     direction = Math.sign(travel);
     travel = 0;
