@@ -10,10 +10,11 @@
 
 ## multiplayer zine editor
 
-- [edit together](src/editor/) in the browser with live cursors, selections and typing
-- lay out text, images and shapes across two-page a7 spreads
-- flip through the zine in 3d before [printing four copies on a4](docs/hosting.md#printing)
-- add tools with [plugins](docs/plugins.md) or invite [bots](docs/bots.md) to edit alongside you
+- [collaborate in real time](src/editor/) over websockets with live cursors, selections and text edits
+- compose two-page a7 spreads with freely positioned text, images and vector shapes
+- preview the zine in webgl and generate [print-ready pdfs for four copies on double-sided a4](docs/hosting.md#printing)
+- extend the editor with [javascript plugins](docs/plugins.md) and [programmable multiplayer bots](docs/bots.md)
+- browse [persistent version history](docs/hosting.md#versions) and restore shared document snapshots
 
 ## quick start
 
