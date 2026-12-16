@@ -350,7 +350,7 @@ function build(m, startSpread = 0) {
         const count = m.live.ids().length;
         if (bookletPages(count) !== n) return rebind();
         order = readingOrder(count);
-        where();
+        where(true);
         lp.stale();
       }, 250);
       return;
@@ -367,12 +367,14 @@ function build(m, startSpread = 0) {
   const livePx = () => Math.min(PX, Math.max(4, m.pxPerMm * Math.min(devicePixelRatio || 1, 2) * 1.15));
   // drawing a page blocks the browser for a moment (more on slow machines): while someone flips through
   // (keys, clicks, drags, scrolling), background updates wait until 2.5 s after the last input
-  let lastInput = 0;
+  let lastInput = 0, lastScrub = -Infinity, turningFast = false;
   const held = () => { lastInput = performance.now(); };
   addEventListener('keydown', held, true);
   addEventListener('pointerdown', held, true);
   async function pump() {
     if (lp.busy || !lp.on || !alive() || !lp.dirty.size) return;
+    // Skip expensive page captures for spreads the wheel is only passing through.
+    if (turningFast && performance.now() - lastScrub < 135) return setTimeout(pump, 50);
     // Never hold a newly visible blank page behind the background drawing delay.
     const warm = near().some(b => showing[b] === undefined && lp.dirty.has(b) &&
       ((opening && !lastInput) || b === spread * 2 || b === spread * 2 + 1));
@@ -521,16 +523,30 @@ function build(m, startSpread = 0) {
     leaf.moving = true;
     need();
   };
-  const go = (s) => {
+  const go = (s, ms = FLIP_MS) => {
     // past either end the closed booklet turns over: back from the front cover shows the back cover, and on
     s = s < 0 ? L : s > L ? 0 : s;
     if (s === spread) return;
     const dir = s > spread ? 1 : -1;
+    turningFast = ms < FLIP_MS;
     for (const leaf of leaves) {
       const to = restAngle(leaf.k, s), g = restSag(s, leaf.k);
-      if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) animate(leaf, to, dir, FLIP_MS, g);
+      if (turningFast && leaf.moving && (leaf.to < Math.PI / 2) === (to < Math.PI / 2)) {
+        // Keep the existing turn's progress instead of restarting it for every stack adjustment.
+        leaf.to = to;
+        leaf.gTo = g;
+        const remaining = leaf.t0 + leaf.ms - lastScrub;
+        if (remaining > ms * 0.6) {
+          const progress = (lastScrub - leaf.t0) / leaf.ms;
+          leaf.ms = ms * 0.6 / (1 - progress);
+          leaf.t0 = lastScrub - progress * leaf.ms;
+        }
+      } else if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) {
+        animate(leaf, to, dir, ms, g);
+      }
     }
     spread = s;
+    wheel.classList.toggle('scrubbing', turningFast);
     where();
     need();
   };
@@ -611,19 +627,20 @@ function build(m, startSpread = 0) {
   });
   // laid out flat, side by side, each one as wide as it is: away from the middle they get smaller and fainter,
   // but never run into each other
-  function where() {
-    items.forEach((b, s) => {
-      b.innerHTML = label(s); // numbers only, and the blank pages' invisible placeholder
-      b.classList.toggle('on', s === spread);
-      b.setAttribute('aria-selected', String(s === spread));
-    });
+  let width;
+  function where(relabel = false) {
+    if (relabel) {
+      items.forEach((b, s) => { b.innerHTML = label(s); });
+      width = items.map(b => b.offsetWidth);
+    }
     const half = wheel.clientWidth / 2;
-    const width = items.map((b) => b.offsetWidth);
     const x = [];
     x[spread] = 0;
     for (let s = spread + 1; s <= L; s++) x[s] = x[s - 1] + wheelStep(s - spread, width[s - 1], width[s]);
     for (let s = spread - 1; s >= 0; s--) x[s] = x[s + 1] - wheelStep(spread - s, width[s + 1], width[s]);
     items.forEach((b, s) => {
+      b.classList.toggle('on', s === spread);
+      b.setAttribute('aria-selected', String(s === spread));
       const k = wheelScale(s - spread);
       const seen = Math.abs(x[s]) < half;
       b.style.transform = `translateX(-50%) translateX(${x[s].toFixed(1)}px) scale(${k.toFixed(3)})`;
@@ -633,12 +650,18 @@ function build(m, startSpread = 0) {
   }
   // the first placement without the slide: the numbers start where they belong
   wheel.classList.add('still');
-  where();
+  where(true);
   requestAnimationFrame(() => requestAnimationFrame(() => wheel.classList.remove('still')));
   // Match the history wheel cadence. Stop at the covers rather than wrapping on momentum.
   const scrub = delta => {
+    const target = Math.max(0, Math.min(L, spread + delta));
+    if (target === spread) return;
     held();
-    go(Math.max(0, Math.min(L, spread + delta)));
+    // A single step is a normal click. Overlapping turns follow the input cadence.
+    const interval = lastInput - lastScrub;
+    lastScrub = lastInput;
+    const ms = Math.abs(delta) > 1 ? 320 : Math.min(FLIP_MS, Math.max(300, interval * 3));
+    go(target, ms);
   };
   let wheelAt = -Infinity, lastDelta = 0, travel = 0;
   const onWheel = e => {
@@ -785,12 +808,15 @@ function build(m, startSpread = 0) {
     needed = true;
     m.raf = requestAnimationFrame(frame);
   }
+  let lastFrame;
   function frame(now) {
+    const dt = Math.min(32, now - (lastFrame ?? now));
+    lastFrame = now;
     needed = false;
     let busy = false;
     for (const leaf of leaves) {
       if (leaf.moving) {
-        const t = Math.min(1, (now - leaf.t0) / leaf.ms);
+        const t = Math.max(0, Math.min(1, (now - leaf.t0) / leaf.ms));
         leaf.angle = leaf.from + (leaf.to - leaf.from) * ease(t);
         leaf.g = leaf.gFrom + (leaf.gTo - leaf.gFrom) * ease(t);
         if (t >= 1) leaf.moving = false;
@@ -799,10 +825,19 @@ function build(m, startSpread = 0) {
       }
       if (leaf.dirty) { shape(leaf); leaf.dirty = false; }
     }
+    // During fast turns draw the exposed stack, moving sheets and covers, not every buried layer.
+    for (const leaf of leaves) {
+      const lifted = leaf.k < spread ? leaf.angle < Math.PI - RISE : leaf.angle > RISE;
+      leaf.front.visible = leaf.back.visible = !turningFast || !busy || lifted ||
+        depth(leaf.k, spread) < 3 || leaf.k === 0 || leaf.k === L - 1;
+    }
     stapled();
     // follow the spread
     const tx = targetX();
-    if (Math.abs(view.tx - tx) > 0.05) { view.tx += (tx - view.tx) * 0.08; busy = true; } else view.tx = tx;
+    if (Math.abs(view.tx - tx) > 0.05) {
+      view.tx += (tx - view.tx) * (turningFast ? 1 - Math.exp(-dt / 52) : 0.08);
+      busy = true;
+    } else view.tx = tx;
     placeCamera();
     renderer.render(scene, camera);
     placeOverlay();
