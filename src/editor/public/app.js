@@ -375,7 +375,7 @@ function afterOp(op, local) {
     layout();
     resetDoc();
     fullRender();
-    slots.get(S.pageId)?.slot.scrollIntoView({ block: 'center', inline: 'center' });
+    requestAnimationFrame(centerPage);
     if (!local) toast(`pages are ${PAGE.name.toLowerCase()} now`);
   }
   if (!findPage(S.zine, S.pageId)) goToPage(S.zine.pages[0].id);
@@ -1728,6 +1728,14 @@ function toast(msg, ms = 2600) {
 
 const TOP_ROOM = 72; // px kept free above and below a spread at "fit"
 
+function centerPage() {
+  const page = slots.get(S.pageId)?.slot;
+  if (!page) return;
+  const spread = page.parentElement;
+  const target = spread.offsetWidth <= $('#stage').clientWidth ? spread : page;
+  target.scrollIntoView({ block: 'center', inline: 'center' });
+}
+
 function layout() {
   const stage = $('#stage');
   const pw = PAGE.w * PX_PER_MM;
@@ -1809,7 +1817,7 @@ function openCalib() {
   show(settings.pxPerMm || PX_PER_MM * devicePixelRatio, false); // closed untouched, nothing is saved
   range.min = 2 * devicePixelRatio; range.max = 10 * devicePixelRatio;
   range.oninput = () => show(+range.value);
-  slots.get(S.pageId)?.slot.scrollIntoView({ block: 'center', inline: 'center' });
+  centerPage();
   box.classList.add('open');
   range.focus();
 }
@@ -1821,7 +1829,7 @@ function closeCalib() {
   else settings = loadSettings();
   calibDraft = null;
   layout();
-  slots.get(S.pageId)?.slot.scrollIntoView({ block: 'center', inline: 'center' });
+  centerPage();
 }
 
 function zoomBy(kind) {
@@ -1829,7 +1837,7 @@ function zoomBy(kind) {
   if (kind === 'fit' || kind === 'true') S.zoom = kind;
   else S.zoom = Math.min(6, Math.max(0.3, S.scale * (kind === '+' ? 1.25 : 0.8)));
   layout();
-  slots.get(S.pageId)?.slot.scrollIntoView({ block: 'center', inline: 'center' });
+  centerPage();
 }
 
 function askName() {
@@ -1852,7 +1860,7 @@ function askName() {
 function onFirstLoad() {
   layout();
   fullRender();
-  requestAnimationFrame(() => requestAnimationFrame(() => slots.get(S.pageId)?.slot.scrollIntoView({ block: 'center' })));
+  requestAnimationFrame(centerPage);
   emit(reg, 'ready', api);
   // magazine mode's code (three.js, ~1 MB) fetched while nothing else happens, so its button opens it at once
   // (and the styles and fonts its live pages are drawn with)

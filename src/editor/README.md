@@ -9,6 +9,7 @@
 - A6: 105 × 148 mm, with 6 mm margin guides and a 5 mm white print border. The first pair is the front and back cover. The [cover lock](../../docs/multiplayer.md#participants) is on by default.
 - Use **+ spread** to add two inside pages. Duplicate, reorder or remove inside spreads as pairs. Limit: 100 pages including covers, 300 objects per page.
 - Select a page, then add text, images or shapes from the toolbar. Paste or drop images directly. Double-click text to edit it.
+- Scroll horizontally to pan the editor, even when the spread fits. The version wheel hides while the object inspector is open.
 - Drag an object across the fold to move it to the other page. Hold Alt to bypass snapping or Shift to toggle proportional resizing.
 - Open the panel with Tab. Change your name, cursor, snapping or nudge distance, calibrate **1:1**, or click a participant to visit their page. **bot program** opens the [bot editor](../../docs/bots.md).
 

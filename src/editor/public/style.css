@@ -233,7 +233,7 @@ main { position: relative; height: 100vh; display: grid; }
 /* --- the document: every spread below each other ------------------------------------------------ */
 
 #stage {
-  position: relative; min-width: 0; min-height: 0; overflow: auto;
+  position: relative; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior-x: contain;
   user-select: none; -webkit-user-select: none;
 }
 body.offline #stage::before {
@@ -242,11 +242,13 @@ body.offline #stage::before {
   padding: 6px 16px; border-radius: 999px; color: var(--ink);
   background: var(--gloss), rgb(80 0 10 / 0.8); border: 1px solid rgb(255 80 100 / 0.6); box-shadow: 0 0 2em rgb(255 0 40 / 0.3);
 }
+/* Leave enough paper visible to grab even at the horizontal scroll limits. */
+:root { --pan-room: max(12px, 50% - 64px); }
 /* --s is the zoom (set by app.js), --inv its inverse for hairlines that stay 1px on screen */
 #doc {
   --s: 1;
   display: flex; flex-direction: column; align-items: center; gap: 56px;
-  width: max-content; min-width: 100%; padding: 40px 32px 40vh;
+  width: max-content; min-width: 100%; padding: 40px var(--pan-room) 40vh;
 }
 .spread { display: flex; flex-direction: column; gap: 10px; }
 .spread-head {
@@ -529,7 +531,7 @@ dialog .row input { flex: 1; }
 @media (max-width: 760px) {
   #bar { top: 10px; }
   #brand { font-size: 13px; }
-  #doc { padding: 64px 12px 40vh; gap: 40px; }
+  #doc { padding-top: 64px; gap: 40px; }
   .spread-pages { flex-direction: column; gap: 24px; box-shadow: none; }
   .spread-pages .slot + .slot::before { display: none; }
   .slot .page { box-shadow: 0 1em 3em rgb(0 0 0 / 0.8); }
