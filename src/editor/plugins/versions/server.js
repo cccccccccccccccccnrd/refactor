@@ -4,7 +4,7 @@ import { gzip, gunzip } from 'node:zlib';
 import { promisify } from 'node:util';
 
 const compress = promisify(gzip), decompress = promisify(gunzip);
-const PAGE_SIZE = 120, INTERVAL = 2 * 60 * 1000, CAPTURE = 10000;
+const PAGE_SIZE = 120, INTERVAL = 2 * 60 * 1000, CAPTURE = 1000;
 const bucket = entry => Math.floor(entry.at / INTERVAL);
 
 async function read(file) {
@@ -101,7 +101,7 @@ export default async function versions(api) {
         catch (error) {
           if (error.code !== 'ENOENT') {
             api.log('Could not prune snapshot:', error.message);
-            if (!closing) expiry = setTimeout(() => enqueue(prune), CAPTURE);
+            if (!closing) expiry = setTimeout(() => enqueue(prune), 10000);
             break;
           }
         }

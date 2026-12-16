@@ -36,7 +36,7 @@ The `versions` plugin runs in the editor service. No separate daemon.
 - Retention: all snapshots from the last two minutes, plus the last snapshot in every older two-minute clock window indefinitely. Empty windows add nothing. The wheel loads older checkpoints on demand. Monitor free space: the archive has no size cap.
 - PNGs: embedded PNGs move to `uploads/<sha256>.png` on first startup, including archived versions. Back up the entire data directory before upgrading. Keep referenced uploads, even after deleting images from the live zine.
 - Autosave: every two seconds while editing, plus a final flush on graceful shutdown.
-- Capture: group edits into ten-second snapshots. No snapshots while idle. Restore and graceful shutdown can checkpoint sooner. Compression and snapshot I/O run asynchronously. Only complete spreads are saved.
+- Capture: group edits into one-second snapshots. No snapshots while idle. Restore and graceful shutdown can checkpoint sooner. Compression and snapshot I/O run asynchronously. Only complete spreads are saved.
 - Preview: all connected editors. Select a number on the right or press Ctrl+Alt+Z (⌘⌥Z). **Live** or **Esc** exits.
 - Restore: open [localhost:8040](http://localhost:8040) directly on the host. Select a version, click **restore** and confirm. Proxied connections cannot restore.
 - Restore saves the current zine first, stops bots without cleanup, clears personal undo/redo and replaces the shared document. To reverse it, restore the preceding snapshot. Unsent edits from the previous document are not replayed. If a tab has unsent work, it attempts to keep its pre-restore JSON in `sessionStorage` under `refactor:recovery:<zine-id>` until the tab closes.

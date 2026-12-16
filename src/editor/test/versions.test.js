@@ -45,9 +45,9 @@ test('versions persist complete spreads, preview privately and restore only for 
   op({ t: 'page.add', id: 'a' });
   op({ t: 'page.add', id: 'b' });
   op({ t: 'el.add', page: 'a', el: { id: 'text', type: 'text' } });
-  await wait(6100);
+  await wait(500);
   assert.equal((await request('list')).entries.length, 1);
-  await wait(4100);
+  await wait(750);
   assert.equal((await request('list')).entries.length, 2);
   assert.equal((await request('preview', 1)).snapshot.pages.length, 2);
   assert.equal(doc().pages.length, 4);
