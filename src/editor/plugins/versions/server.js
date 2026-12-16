@@ -4,9 +4,8 @@ import { gzip, gunzip } from 'node:zlib';
 import { promisify } from 'node:util';
 
 const compress = promisify(gzip), decompress = promisify(gunzip);
-const RECENT = 120, INTERVAL = 2 * 60 * 1000;
+const PAGE_SIZE = 120, INTERVAL = 2 * 60 * 1000, CAPTURE = 10000;
 const bucket = entry => Math.floor(entry.at / INTERVAL);
-const BATCH = 3, QUIET = 1500, MIN_INTERVAL = 5000;
 
 async function read(file) {
   return (await decompress(await fs.readFile(file))).toString();
@@ -67,9 +66,12 @@ export default async function versions(api) {
     entries.sort((a, b) => a.n - b.n);
     const file = ({ n, at }) => path.join(dir, `${n}-${at}.json.gz`);
     await migrate(api, dir, entries, file);
-    let changes = 0, first = 0, last = 0, group, timer, closing = false;
-    // Include the newest permanent checkpoint so clients can merge their older pages.
-    const list = () => ({ entries: entries.slice(-RECENT - 1), more: entries.length > RECENT + 1, dirty: changes > 0 });
+    let dirty = false, timer, closing = false, expiry, archived = 0;
+    // Include all recent detail and a permanent anchor for merging older pages.
+    const list = () => {
+      const start = Math.max(0, Math.min(archived - 1, entries.length - PAGE_SIZE));
+      return { entries: entries.slice(start), more: start > 0, dirty };
+    };
     const announce = () => api.broadcast(id, list());
 
     // Serialize writes and restores, not editing. Compression and disk I/O run off-thread.
@@ -80,18 +82,42 @@ export default async function versions(api) {
       return result;
     }
 
+    // Walk forward once, leaving the last snapshot in each clock window on disk.
+    async function prune() {
+      clearTimeout(expiry);
+      const count = entries.length;
+      while (archived + 1 < entries.length) {
+        const item = entries[archived];
+        if (bucket(item) !== bucket(entries[archived + 1])) {
+          archived++;
+          continue;
+        }
+        const delay = item.at + INTERVAL - Date.now();
+        if (delay > 0) {
+          if (!closing) expiry = setTimeout(() => enqueue(prune), delay);
+          break;
+        }
+        try { await fs.unlink(file(item)); }
+        catch (error) {
+          if (error.code !== 'ENOENT') {
+            api.log('Could not prune snapshot:', error.message);
+            if (!closing) expiry = setTimeout(() => enqueue(prune), CAPTURE);
+            break;
+          }
+        }
+        entries.splice(archived, 1);
+      }
+      if (entries.length !== count) announce();
+    }
+
     function schedule() {
-      clearTimeout(timer);
-      if (closing || !changes) return;
-      const due = changes >= BATCH ? first : Math.min(last + QUIET, first + 10000);
-      const earliest = (entries.at(-1)?.at || 0) + MIN_INTERVAL;
+      if (closing || timer || !dirty) return;
       timer = setTimeout(() => {
-        enqueue(async () => {
-          if (!changes || api.zines.get(id).pages.length % 2) return;
-          if (Date.now() - entries.at(-1).at < MIN_INTERVAL) return schedule();
-          await save();
+        timer = null;
+        enqueue(() => {
+          if (dirty && !(api.zines.get(id).pages.length % 2)) return save();
         }).catch(() => api.broadcast(id, { error: 'Could not save version' }));
-      }, Math.max(earliest, due) - Date.now());
+      }, CAPTURE);
     }
 
     async function save() {
@@ -100,32 +126,21 @@ export default async function versions(api) {
       const json = JSON.stringify(doc);
       const entry = { n: (entries.at(-1)?.n || 0) + 1, at: Date.now() };
       await write(file(entry), json);
-      // Only the entry leaving the recent window can expire. Keep the last in each two-minute window.
-      const i = entries.length - RECENT;
-      if (i >= 0 && bucket(entries[i]) === bucket(entries[i + 1])) {
-        try {
-          await fs.unlink(file(entries[i]));
-          entries.splice(i, 1);
-        } catch (error) { api.log('Could not prune snapshot:', error.message); }
-      }
       entries.push(entry);
-      // Edits may have landed during compression. Keep them dirty for the next checkpoint.
-      changes = JSON.stringify(api.zines.get(id)) === json ? 0 : 1;
-      first = last = Date.now();
-      group = null;
+      clearTimeout(timer);
+      timer = null;
+      // Edits may have landed during compression.
+      dirty = JSON.stringify(api.zines.get(id)) !== json;
       schedule();
       announce();
+      await prune();
     }
 
-    function changed(op, meta) {
-      const now = Date.now();
-      const key = op.t === 'el.update' && `${meta.from || meta.plugin}:${op.id}`;
-      const clean = !changes;
-      if (clean) first = now;
-      if (!key || key !== group || now - last >= QUIET) changes++;
-      group = key;
-      last = now;
-      if (clean) announce();
+    function changed() {
+      if (!dirty) {
+        dirty = true;
+        announce();
+      }
       schedule();
     }
 
@@ -134,7 +149,7 @@ export default async function versions(api) {
       if (msg?.action === 'older') {
         const end = entries.findLastIndex(entry => entry.n === msg.n);
         if (end < 0) return client.reply(list());
-        return client.reply({ older: entries.slice(Math.max(0, end - RECENT), end), more: end > RECENT });
+        return client.reply({ older: entries.slice(Math.max(0, end - PAGE_SIZE), end), more: end > PAGE_SIZE });
       }
       if (!['preview', 'changes', 'restore'].includes(msg?.action)) return;
       if (msg.action === 'restore' && !client.admin) return client.reply({ error: 'Only the host can restore versions' });
@@ -155,14 +170,14 @@ export default async function versions(api) {
       return enqueue(async () => {
         if (closing || api.zines.get(id) !== current) return;
         const latest = entries.at(-1);
-        if (!changes && await read(file(latest)) !== JSON.stringify(current)) changes = 1;
-        if (!changes && entry === latest) return client.reply({ error: 'Already live' });
+        if (!dirty && await read(file(latest)) !== JSON.stringify(current)) dirty = true;
+        if (!dirty && entry === latest) return client.reply({ error: 'Already live' });
         // Never replace edits that arrived while their backup was being written.
-        for (let tries = 0; changes && tries < 3; tries++) await save();
-        if (changes) return client.reply({ error: 'Zine is changing too quickly. Try again.' });
+        for (let tries = 0; dirty && tries < 3; tries++) await save();
+        if (dirty) return client.reply({ error: 'Zine is changing too quickly. Try again.' });
         if (closing) return;
         api.restore(id, snapshot);
-        changes = 1;
+        dirty = true;
         await save();
       });
     }
@@ -171,14 +186,16 @@ export default async function versions(api) {
     try { current = entries.length && await read(file(entries.at(-1))) === JSON.stringify(api.zines.get(id)); }
     catch (error) { api.log('Unreadable version:', error.message); }
     if (!current) await save();
+    else await prune();
     return { changed, message, close() {
       closing = true;
       clearTimeout(timer);
-      return enqueue(() => { if (changes && !(api.zines.get(id).pages.length % 2)) return save(); });
+      clearTimeout(expiry);
+      return enqueue(() => { if (dirty && !(api.zines.get(id).pages.length % 2)) return save(); });
     } };
   }
 
-  api.on('op', (id, op, meta) => histories.get(id)?.changed(op, meta));
+  api.on('op', id => histories.get(id)?.changed());
   for (const { id } of api.zines.list()) histories.set(id, await open(id));
   api.on('message', async (id, msg, client) => {
     try { await histories.get(id)?.message(msg, client); }

@@ -45,7 +45,7 @@ test('versions persist complete spreads, preview privately and restore only for 
   op({ t: 'page.add', id: 'a' });
   op({ t: 'page.add', id: 'b' });
   op({ t: 'el.add', page: 'a', el: { id: 'text', type: 'text' } });
-  await wait(1100);
+  await wait(6100);
   assert.equal((await request('list')).entries.length, 1);
   await wait(4100);
   assert.equal((await request('list')).entries.length, 2);
@@ -65,7 +65,7 @@ test('versions persist complete spreads, preview privately and restore only for 
   assert.notEqual(doc().epoch, epoch);
 });
 
-test('retention keeps the latest 120 and the last checkpoint of each older active two-minute window', async t => {
+test('two minutes of detail have no count cap, then only the last checkpoint per window survives', async t => {
   const interval = 120000;
   const start = Math.floor(Date.now() / interval) * interval;
   let now = start + interval - 2;
@@ -90,9 +90,28 @@ test('retention keeps the latest 120 and the last checkpoint of each older activ
   assert.equal((await request('preview', 2)).snapshot.pages[2].elements.length, 1);
   assert.equal(await request('restore', 2, true), undefined);
   assert.equal(doc().pages[2].elements.length, 1);
+  assert.ok((await request('preview', 4)).snapshot);
+  assert.equal(fs.readdirSync(dir).filter(name => name.endsWith('.gz')).length, 123);
+  now += interval;
   await restart();
+  assert.deepEqual((await request('list')).entries.map(e => e.n), [2, 3, 124]);
   assert.equal((await request('preview', 2)).snapshot.pages[2].elements.length, 1);
   assert.ok((await request('preview', 4)).error);
+});
+
+test('detail expires without another edit while the latest version stays available', async t => {
+  const start = Math.floor(Date.now() / 120000) * 120000;
+  let now = start;
+  t.mock.method(Date, 'now', () => now);
+  const { request, op, restart } = await setup(t);
+  op({ t: 'page.add', id: 'a' });
+  op({ t: 'page.add', id: 'b' });
+  now += 119900;
+  await restart();
+  assert.equal((await request('list')).entries.length, 2);
+  now += 100;
+  await wait(250);
+  assert.deepEqual((await request('list')).entries.map(e => e.n), [2]);
 });
 
 test('scrolling previews changed pairs relative to the preceding retained version', async t => {
