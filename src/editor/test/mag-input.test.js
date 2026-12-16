@@ -45,6 +45,15 @@ test('a short horizontal swipe and its fading momentum turn just once', () => {
   assert.deepEqual(send([-24, -45, -36, -28, -22, -18, -14, -10, -7, -5, -2], 200), [-1]);
 });
 
+test('jitter and a long tail cannot spend the original swipe distance again', () => {
+  const send = replay();
+  assert.deepEqual(send([22, 49, 42, 30, 31, 24, 17, 18, 12, 10, 9, 6, 3]), [1]);
+  assert.deepEqual(send([25, 40, 39, 32, 33, 23, 22, 18, 18, 19, 13, 9, 5], 200), [1]);
+  assert.deepEqual(send(Array(50).fill(4), 0), []);
+  assert.deepEqual(send([0, 0, 0, 0], 200, -32), [-1]);
+  assert.deepEqual(send(Array(30).fill(0), 0, -4), []);
+});
+
 test('a stray vertical pixel cannot lock out a horizontal gesture', () => {
   const send = replay();
   assert.deepEqual(send([0], 0, 1), []);
