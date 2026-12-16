@@ -676,7 +676,8 @@ function build(m, startSpread = 0) {
   // Both surfaces send one signed step to go(), including turns past the covers.
   const step = direction => {
     held();
-    go(spread + direction);
+    const count = L + 1;
+    go((spread + direction % count + count) % count);
   };
   let drag = null, suppressClick = false;
   // Only the number strip coasts. Its displacement never feeds back into go().
@@ -741,7 +742,16 @@ function build(m, startSpread = 0) {
     }
     if (Math.max(Math.abs(dx), Math.abs(dy)) >= 6) drag.moved = true;
     if (!drag.moved) return;
-    if (!drag.paper) return pull(dx * 0.6);
+    if (!drag.paper) {
+      const distance = dx - (drag.offset || 0);
+      const threshold = drag.offset == null ? 18 : 54;
+      if (Math.abs(distance) >= threshold && Math.abs(dx) > Math.abs(dy)) {
+        const steps = Math.sign(distance) * (1 + Math.floor((Math.abs(distance) - threshold) / 54));
+        drag.offset = (drag.offset || 0) + Math.sign(steps) * (threshold + (Math.abs(steps) - 1) * 54);
+        step(-steps);
+      }
+      return pull((dx - (drag.offset || 0)) * 0.6);
+    }
     if (!drag.leaf) {
       if (Math.abs(dx) <= Math.abs(dy)) return;
       const k = dx < 0 ? spread : spread - 1;
@@ -767,7 +777,7 @@ function build(m, startSpread = 0) {
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     const cancelled = e.type !== 'pointerup';
     const tap = !cancelled && !d.moved && Math.max(Math.abs(dx), Math.abs(dy)) < 6;
-    const direction = cancelled ? 0 : swipe(dx, dy);
+    const direction = cancelled || d.offset != null ? 0 : swipe(dx, dy);
     if (!d.paper) suppressClick = !tap;
     if (d.leaf && direction !== d.direction) animate(d.leaf, restAngle(d.leaf.k, spread), -d.direction);
     if (direction) step(direction);
