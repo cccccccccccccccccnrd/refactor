@@ -588,7 +588,6 @@ body.mag-open #tools { opacity: 0.3; pointer-events: none; filter: grayscale(1);
 .mag-item:hover { color: var(--ink-2); background: none; box-shadow: none; }
 .mag-item.on { color: var(--ink); }
 .mag-blank { opacity: 0; }
-.mag-wheel.scrubbing .mag-item { transition-duration: 120ms; }
 .mag-wheel.still .mag-item { transition: none; }
 .mag-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; --inv: 1; }
 .mag-item, .mag-item:hover, .mag-item:focus, .mag-item:active, .mag-item.on { background: none; border: 0; box-shadow: none; outline: none; }

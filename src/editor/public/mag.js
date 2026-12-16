@@ -13,7 +13,7 @@ const T = 0.32; // paper thickness, mm (thick, so the stack shows, and grows vis
 const BASE = 0.3; // the lowest leaf, above the table
 const GUTTER = 7; // how far from the spine the pages rise to their stack height, mm
 const SEG = 48; // segments across a leaf, for bending
-const FLIP_MS = 900, SCRUB_MS = 150;
+const FLIP_MS = 900;
 const CURL = 0.75; // how much the outer edge lags behind while a leaf turns, radians
 // an open booklet never lies flat: the halves rise from the spine and sag back toward the table at the edges
 const RISE = 0.44; // radians, at the spine: the open spread's two pages
@@ -521,17 +521,16 @@ function build(m, startSpread = 0) {
     leaf.moving = true;
     need();
   };
-  const go = (s, ms = FLIP_MS) => {
+  const go = (s) => {
     // past either end the closed booklet turns over: back from the front cover shows the back cover, and on
     s = s < 0 ? L : s > L ? 0 : s;
     if (s === spread) return;
     const dir = s > spread ? 1 : -1;
     for (const leaf of leaves) {
       const to = restAngle(leaf.k, s), g = restSag(s, leaf.k);
-      if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) animate(leaf, to, dir, ms, g);
+      if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) animate(leaf, to, dir, FLIP_MS, g);
     }
     spread = s;
-    wheel.classList.toggle('scrubbing', ms === SCRUB_MS);
     where();
     need();
   };
@@ -639,7 +638,7 @@ function build(m, startSpread = 0) {
   // Match the history wheel cadence. Stop at the covers rather than wrapping on momentum.
   const scrub = delta => {
     held();
-    go(Math.max(0, Math.min(L, spread + delta)), SCRUB_MS);
+    go(Math.max(0, Math.min(L, spread + delta)));
   };
   let wheelAt = -Infinity, lastDelta = 0, travel = 0;
   const onWheel = e => {
