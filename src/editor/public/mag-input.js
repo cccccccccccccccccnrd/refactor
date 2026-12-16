@@ -1,9 +1,14 @@
 // Start on light input, then pace sustained scrolling without queuing turns.
 export function wheelGesture() {
   let last = -Infinity, turnedAt = -Infinity, horizontal, travel = 0, direction = 0;
+  let previous = 0, fading = 0;
   return ({ deltaX, deltaY, deltaMode, timeStamp }) => {
     if (!deltaX && !deltaY) return 0;
-    if (timeStamp - last >= 50 || deltaMode) direction = travel = 0;
+    const gap = timeStamp - last;
+    // A delayed, smaller trackpad sample can still belong to the same swipe.
+    if (deltaMode || gap >= 160 || (gap >= 50 && (!horizontal || Math.abs(deltaX) >= previous))) {
+      direction = travel = 0;
+    }
     last = timeStamp;
     if (!direction) {
       const axis = Math.abs(deltaX) > Math.abs(deltaY);
@@ -14,6 +19,15 @@ export function wheelGesture() {
     if (deltaMode) return Math.sign(delta);
     if (!delta) return 0;
     if (direction * delta < 0 || travel * delta < 0) direction = travel = 0;
+    const speed = Math.abs(delta);
+    if (!direction || speed > previous) fading = 0;
+    else if (speed < previous) fading++;
+    previous = speed;
+    // Don't turn on accumulated distance once the fingers have lifted.
+    if (horizontal && fading >= 4) {
+      travel = 0;
+      return 0;
+    }
     travel += delta;
     if (direction) {
       if (timeStamp - turnedAt < (horizontal ? 135 : 100)) return 0;
