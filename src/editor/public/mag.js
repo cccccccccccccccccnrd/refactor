@@ -650,7 +650,7 @@ function build(m, startSpread = 0) {
   wheel.classList.add('still');
   where();
   requestAnimationFrame(() => requestAnimationFrame(() => wheel.classList.remove('still')));
-  // Match the history wheel cadence. Stop at the covers rather than wrapping on momentum.
+  // Stop at the covers rather than wrapping on momentum.
   const scrub = delta => {
     held();
     go(Math.max(0, Math.min(L, spread + delta)));
@@ -660,12 +660,13 @@ function build(m, startSpread = 0) {
     if (e.ctrlKey) return;
     e.preventDefault();
     if (drag) return;
-    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    const d = horizontal ? e.deltaX : e.deltaY;
     if (e.timeStamp - lastDelta > 150 || d * travel < 0) travel = 0;
     lastDelta = e.timeStamp;
-    if (lastDelta - wheelAt < 100) return;
+    if (lastDelta - wheelAt < (horizontal ? 150 : 100)) return;
     travel += e.deltaMode ? d * 16 : d;
-    if (Math.abs(travel) < 10) return;
+    if (Math.abs(travel) < (horizontal ? 40 : 10)) return;
     wheelAt = lastDelta;
     scrub(Math.sign(travel));
     travel = 0;
