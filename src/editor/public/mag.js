@@ -8,6 +8,7 @@ import * as THREE from '/vendor/three/three.module.js';
 import { bookletPages, readingOrder } from './booklet-info.js';
 import { pagePicture } from './page-picture.js';
 import { wheelScale, wheelStep } from './wheel.js';
+import { wheelGesture, swipe } from './mag-input.js';
 
 const T = 0.32; // paper thickness, mm (thick, so the stack shows, and grows visibly as pages are added)
 const BASE = 0.3; // the lowest leaf, above the table
@@ -553,7 +554,13 @@ function build(m, startSpread = 0) {
     const dir = s > spread ? 1 : -1;
     for (const leaf of leaves) {
       const to = restAngle(leaf.k, s), g = restSag(s, leaf.k);
-      if (leaf.to !== to || leaf.gTo !== g || (leaf.angle !== to && !leaf.moving)) animate(leaf, to, dir, FLIP_MS, g);
+      // Another turn changes the stack height, not the progress of a sheet already crossing.
+      if (leaf.moving && (leaf.k < spread) === (leaf.k < s)) {
+        leaf.to = to;
+        leaf.gTo = g;
+      } else if (leaf.to !== to || leaf.gTo !== g || leaf.angle !== to) {
+        animate(leaf, to, dir, FLIP_MS, g);
+      }
     }
     spread = s;
     if (!lp.busy && lp.dirty.size) schedulePump(0);
@@ -662,53 +669,22 @@ function build(m, startSpread = 0) {
   wheel.classList.add('still');
   where(true);
   requestAnimationFrame(() => requestAnimationFrame(() => wheel.classList.remove('still')));
-  // A new swipe can accelerate before the previous one's momentum stops.
-  let lastDelta = -Infinity, travel = 0, peak = 0, low = 0, turned = false;
+
+  // Both surfaces send one signed step to go(), including turns past the covers.
+  const step = direction => {
+    held();
+    go(spread + direction);
+  };
+  let drag = null, suppressClick = false;
+  const readWheel = wheelGesture();
   const onWheel = e => {
     if (e.ctrlKey) return;
     e.preventDefault();
     if (drag) return;
-    const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    const delta = (horizontal ? e.deltaX : e.deltaY) * (e.deltaMode ? 18 : 1);
-    if (!delta) return;
-    const speed = Math.abs(delta);
-    const renewed = low < peak * 0.55 && speed >= low * 1.5 + 4;
-    if (e.timeStamp - lastDelta > 70 || travel * delta < 0 || renewed) {
-      travel = peak = 0;
-      turned = false;
-    }
-    lastDelta = e.timeStamp;
-    if (speed >= peak) peak = low = speed;
-    else low = Math.min(low, speed);
-    if (turned) return;
-    travel += delta;
-    if (Math.abs(travel) < (horizontal ? 18 : 10)) return;
-    turned = true;
-    held();
-    go(spread + Math.sign(travel));
+    const direction = readWheel(e);
+    if (direction) step(direction);
   };
-  wheel.addEventListener('wheel', onWheel, { passive: false });
 
-  let startX, scrubbed;
-  wheel.onpointerdown = e => {
-    if (!e.isPrimary || e.button !== 0) return;
-    e.target.setPointerCapture(e.pointerId);
-    startX = e.clientX;
-    scrubbed = false;
-  };
-  wheel.onpointermove = e => {
-    if (startX == null || scrubbed || !e.isPrimary || !e.buttons) return;
-    const dx = startX - e.clientX;
-    if (Math.abs(dx) < 28) return;
-    scrubbed = true;
-    go(spread + Math.sign(dx));
-  };
-  wheel.onpointerup = wheel.onpointercancel = () => { startX = null; };
-  wheel.addEventListener('click', e => {
-    if (scrubbed && e.detail) e.stopPropagation();
-  }, true);
-
-  // --- input: left-drag turns the top leaf, a click turns one, right-drag orbits
   // where left turns into right: the spine of an open booklet, the middle of a closed one
   const spineScreenX = () => {
     const v = new THREE.Vector3(targetX(), spineY, 0).project(camera);
@@ -718,22 +694,31 @@ function build(m, startSpread = 0) {
     const a = new THREE.Vector3(0, spineY, 0).project(camera), b = new THREE.Vector3(W, spineY, 0).project(camera);
     return Math.max(40, Math.abs(b.x - a.x) / 2 * canvas.clientWidth);
   };
-  let drag = null;
-  const onDown = (e) => {
-    if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
-      drag = { orbit: true, x: e.clientX, y: e.clientY, az: view.az, pol: view.pol };
+  const side = e => e.clientX - canvas.getBoundingClientRect().left > spineScreenX() ? 1 : -1;
+  const onDown = e => {
+    if (drag || !e.isPrimary) return;
+    const paper = e.currentTarget === canvas;
+    const orbit = paper && (e.button === 2 || e.shiftKey);
+    if (!orbit && e.button !== 0) return;
+    suppressClick = false;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, paper, orbit };
+    if (orbit) {
+      drag.az = view.az;
+      drag.pol = view.pol;
       canvas.classList.add('orbit');
-    } else if (e.button === 0) {
-      drag = { x: e.clientX, y: e.clientY, t: performance.now(), leaf: null, side: e.clientX - canvas.getBoundingClientRect().left > spineScreenX() ? 1 : -1, px: pagePx(), vx: 0, lx: e.clientX, lt: performance.now() };
-    } else return;
-    canvas.setPointerCapture(e.pointerId);
-    e.preventDefault();
+    } else if (paper) {
+      drag.side = side(e);
+      drag.px = pagePx();
+    }
+    e.target.setPointerCapture(e.pointerId);
+    if (paper) e.preventDefault();
   };
-  // the arrow cursor says which way a click turns: back over the left half, forward over the right
-  const side = (e) => (e.clientX - canvas.getBoundingClientRect().left > spineScreenX() ? 1 : -1);
-  const onMove = (e) => {
-    if (!drag) canvas.classList.toggle('prev', side(e) < 0);
-    if (!drag) return;
+  const onMove = e => {
+    if (!drag) {
+      if (e.currentTarget === canvas) canvas.classList.toggle('prev', side(e) < 0);
+      return;
+    }
+    if (drag.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (drag.orbit) {
       view.az = drag.az - dx * 0.006;
@@ -741,53 +726,42 @@ function build(m, startSpread = 0) {
       view.user = true;
       return need();
     }
-    const now = performance.now();
-    drag.vx = (e.clientX - drag.lx) / Math.max(1, now - drag.lt);
-    drag.lx = e.clientX;
-    drag.lt = now;
-    if (!drag.leaf && Math.abs(dx) > 6) {
-      // dragging left lifts the top right leaf, dragging right the top left one
+    if (Math.max(Math.abs(dx), Math.abs(dy)) >= 6) drag.moved = true;
+    if (!drag.paper || !drag.moved) return;
+    if (!drag.leaf) {
+      if (Math.abs(dx) <= Math.abs(dy)) return;
       const k = dx < 0 ? spread : spread - 1;
-      if (k < 0 || k >= L) return;
+      if (!leaves[k]) return; // the closed booklet turns as a unit on release
       drag.leaf = leaves[k];
-      drag.toLeft = dx < 0;
+      drag.direction = -Math.sign(dx);
+      drag.from = drag.leaf.angle;
+      drag.to = restAngle(k, spread + drag.direction);
       drag.leaf.moving = false;
-      // from where it rests now to where it rests once turned
-      drag.from = restAngle(k, spread);
-      drag.to = restAngle(k, spread + (drag.toLeft ? 1 : -1));
     }
-    if (drag.leaf) {
-      const f = (drag.f = Math.max(0, Math.min(1, (drag.toLeft ? -dx : dx) / (drag.px * 2))));
-      drag.leaf.angle = drag.from + (drag.to - drag.from) * f;
-      drag.leaf.dir = drag.toLeft ? 1 : -1;
-      drag.leaf.dirty = true;
-      need();
-    }
+    const f = Math.max(0, Math.min(1, -dx * drag.direction / (drag.px * 2)));
+    drag.leaf.angle = drag.from + (drag.to - drag.from) * f;
+    drag.leaf.dir = drag.direction;
+    drag.leaf.dirty = true;
+    need();
   };
-  const onUp = (e) => {
-    if (!drag) return;
+  const onUp = e => {
+    if (drag?.id !== e.pointerId) return;
     const d = drag;
     drag = null;
     canvas.classList.remove('orbit');
     if (d.orbit) return;
-    if (d.leaf) {
-      const flick = d.toLeft ? -d.vx : d.vx;
-      const turn = e.type !== 'pointercancel' && ((d.f || 0) > 0.5 || flick > 0.5);
-      if (turn) {
-        d.leaf.to = NaN; // go() moves it on from where it was let go (and the others to their new rest)
-        go(spread + (d.toLeft ? 1 : -1));
-      } else {
-        animate(d.leaf, restAngle(d.leaf.k, spread), d.toLeft ? -1 : 1);
-      }
-      return;
-    }
-    if (e.type === 'pointercancel') return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
-    // At a cover there is no loose leaf to drag. Turn the whole booklet instead.
-    if (Math.abs(dx) >= 28 && Math.abs(dx) > Math.abs(dy) &&
-        ((spread === 0 && dx > 0) || (spread === L && dx < 0))) go(spread - Math.sign(dx));
-    else if (Math.abs(dx) < 6 && Math.abs(dy) < 6) go(spread + d.side);
+    const cancelled = e.type !== 'pointerup';
+    const tap = !cancelled && !d.moved && Math.max(Math.abs(dx), Math.abs(dy)) < 6;
+    const direction = cancelled ? 0 : swipe(dx, dy);
+    if (!d.paper) suppressClick = !tap;
+    if (d.leaf && direction !== d.direction) animate(d.leaf, restAngle(d.leaf.k, spread), -d.direction);
+    if (direction) step(direction);
+    else if (tap && d.paper) step(d.side);
   };
+  wheel.addEventListener('click', e => {
+    if (suppressClick && e.detail) e.stopPropagation();
+  }, true);
   const onKey = (e) => {
     if (e.target.closest?.('input, textarea, [contenteditable]')) return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') go(spread + 1);
@@ -801,11 +775,14 @@ function build(m, startSpread = 0) {
     e.preventDefault();
     e.stopImmediatePropagation();
   };
-  canvas.addEventListener('pointerdown', onDown);
-  canvas.addEventListener('pointermove', onMove);
-  canvas.addEventListener('pointerup', onUp);
-  canvas.addEventListener('pointercancel', onUp);
-  canvas.addEventListener('wheel', onWheel, { passive: false });
+  for (const surface of [canvas, wheel]) {
+    surface.addEventListener('pointerdown', onDown);
+    surface.addEventListener('pointermove', onMove);
+    surface.addEventListener('pointerup', onUp);
+    surface.addEventListener('pointercancel', onUp);
+    surface.addEventListener('lostpointercapture', onUp);
+    surface.addEventListener('wheel', onWheel, { passive: false });
+  }
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('dblclick', () => { view.user = false; reset(); });
   addEventListener('keydown', onKey, true);
