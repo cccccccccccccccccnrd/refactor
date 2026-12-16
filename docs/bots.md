@@ -2,6 +2,8 @@
 
 ## Controls
 
+Open the [editor](../src/editor/) and press Tab. The bot controls sit below the participant list. Your bots are pinned above the controls.
+
 | Panel | Action |
 | --- | --- |
 | **bot program** | Open or close the JavaScript editor. Silver border: at least one program running. |
@@ -9,11 +11,12 @@
 | **−** | Stop the most recently added bot. |
 | **clean up** | On stop, remove this bot’s untouched objects and empty spreads. Off by default. |
 
-- Two bots per connected tab, 24 per server. Same program, independent choices, focus and timing.
+- Up to two panel bots per connected tab, 24 across the server. Same program, independent choices, focus and timing.
 - Both display `<username> bot` and mirror your cursor theme.
 - Local autosave, including unfinished drafts. Closing the editor or pressing **+** restarts bots only if the program changed and parses successfully.
-- Restoring a shared version stops all bots without cleanup.
-- Disconnect stops your bots. Work stays in the zine unless cleanup is enabled. Human edits are preserved.
+- A finished program keeps its bot slot until you stop it with **−**. Each bot has its own **clean up** setting. Stopping, restarting or disconnecting can trigger cleanup.
+- [Restoring a shared version](multiplayer.md#undo-preview-and-restore) stops managed bots without cleanup.
+- A human edit releases that object from bot ownership. Cleanup preserves it and any spread that still contains work.
 
 ## Default program
 
@@ -29,7 +32,7 @@ while (true) {
 }
 ```
 
-`bot.choose(weights)` runs one behavior or action. Positive numbers are relative weights. Zero disables a key. Unknown keys and invalid weights are ignored. At least one positive, valid entry is required.
+`bot.choose(weights)` runs one behavior or action. Put it in a loop to keep choosing. Positive numbers are relative weights. Zero disables a key. Unknown keys and invalid weights are ignored. At least one positive, valid entry is required.
 
 The previously chosen behavior gets ¼ of its weight on the next choice. Individual actions keep their assigned weights.
 
@@ -65,11 +68,11 @@ Direct calls only:
 
 ```js
 await bot.write('hello congress'); // 1–500 characters
-await bot.sleep(2000);             // 0–60000 ms
+await bot.sleep(2000);             // 0–60000 ms, minimum wait 100 ms
 await bot.stamp({ x: 8, y: 12, page: 1, shape: 'burst' });
 ```
 
-`stamp`: `x` and `y` in mm. `page` defaults to 1. Supply `shape` (`rect`, `ellipse`, `burst`, `line`) or `text` (≤80 characters). Omit both to point. `bot.width` and `bot.height` are in mm. `bot.pages` counts inside pages.
+`stamp`: `x` and `y` in mm from the top left, within the page. `page` defaults to 1. Supply `shape` (`rect`, `ellipse`, `burst`, `line`) or `text` (≤80 characters). Omit both to point. `bot.width` and `bot.height` are in mm. `bot.pages` counts inside pages.
 
 No cover edits or deletion actions. Bots edit only their own untouched work. At capacity, additions are skipped or replaced by other actions, never by deleting objects.
 
@@ -86,7 +89,15 @@ No cover edits or deletion actions. Bots edit only their own untouched work. At 
 
 Program: async JavaScript body, 1–8192 characters. One pending action at a time. No loop required for a single run. Warnings do not block execution.
 
-Runtime: sandboxed browser worker, network disabled, two-second decision timeout. Only allowed action requests reach the server. Run trusted programs only.
+The program runs in a sandboxed browser worker without network access. The server validates action requests and never executes the program source. The two-second timeout covers decisions, not time spent awaiting a server action.
+
+| Status | Meaning |
+| --- | --- |
+| `idle` / `offline` | No bots / disconnected |
+| `starting` / `running` | Connecting a bot / executing the program |
+| `1 running` / `finished` | One of two finished / no remaining actions |
+| `saving…` / `not saved` | Local save pending / browser storage failed |
+| `error` | A run failed; check the error message |
 
 ## Browser console
 
@@ -106,4 +117,14 @@ npm run sim -- --bots 5 --minutes 10
 npm run sim -- --url http://lilnet:8040 --steady --speed 2 --verbose
 ```
 
-Default: three bots, `http://localhost:8040`, rotating participants. `--steady` disables rotation. Profiles: writer, designer, lurker. Stop with Ctrl+C or `--minutes`.
+The simulator connects as separate WebSocket clients, not as browser-owned bots. It uses the shared action engine with writer, designer and lurker profiles. Stop with Ctrl+C or `--minutes`. There is no cleanup mode.
+
+| Option | Default |
+| --- | --- |
+| `--url` | `SIM_URL` or `http://localhost:8040` (honors `PORT`) |
+| `--bots` | 3, range 1–24 |
+| `--speed` | 1, range 0.25–8 |
+| `--steady` | Off; participants rotate |
+| `--verbose` | Off; enable to log actions |
+
+For a [protected server](hosting.md#access), set `REFACTOR_KEY` in the simulator environment.

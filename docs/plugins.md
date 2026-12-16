@@ -1,24 +1,27 @@
-# The plugin system
+# Plugins
 
-A plugin is a folder in [`src/editor/plugins/`](../src/editor/plugins/). The editor handles shared state, undo, storage and syncing between browsers. Plugins can define what goes on a page, add features to the editor, or run code on the server.
+Each directory under [src/editor/plugins](../src/editor/plugins/) is a trusted JavaScript plugin. The editor owns the document, undo, [multiplayer sync](multiplayer.md#sync-reference) and printing. No frontend build is required.
 
-| If you want to… | Start with | Example |
-| --- | --- | --- |
-| Add something people can place, resize and print | `zine.registerElement()` | [Shapes](../src/editor/plugins/shape/client.js) |
-| Add a setting, shortcut or live overlay | `zine.on()` in the browser | [Cursors](../src/editor/plugins/cursors/client.js) |
-| Coordinate participants or handle private messages | `api.on()` on the server | [Bots](../src/editor/plugins/bots/server.js) |
+| Bundled plugin | Responsibility |
+| --- | --- |
+| [text](../src/editor/plugins/text/), [shape](../src/editor/plugins/shape/), [image](../src/editor/plugins/image/) | Printable element types and editing controls |
+| [fonts](../src/editor/plugins/fonts/), [comic-code](../src/editor/plugins/comic-code/) | Local fonts and styles |
+| [cursors](../src/editor/plugins/cursors/) | Cursor themes, picker, presence fields and overlays |
+| [bots](bots.md) | Program editor, sandboxed workers and server-managed participants |
+| [versions](hosting.md#versions) | Snapshot storage, private browsing and host-only restore |
 
 ## Try the stamp plugin
 
-From the repository root, copy the bundled example to a new folder. Use a test zine: a stamp is a real edit that everyone can see and print.
+Run from the root of a fresh checkout. Don't copy the plugin into a directory watched by a live server: that triggers a reload. The example uses a temporary data directory.
 
 ```sh
 cd src/editor
+npm ci
 cp -R plugins/_example plugins/stamp
-npm start
+DATA_DIR="$(mktemp -d)" HOST=127.0.0.1 PORT=8041 npm start
 ```
 
-If the server is already running, skip `npm start`. Open [the editor](http://localhost:8040) in two browser windows. Add an inside spread, select a page and click **Stamp**. Change the label in the inspector. Both windows should show the same stamp, including the time it was placed.
+Open [the test editor](http://127.0.0.1:8041) in two browser windows. Add an inside spread, select a page and click **Stamp**. Change the label in the inspector. Both windows should show the same stamp, including the time it was placed.
 
 - [client.js](../src/editor/plugins/_example/client.js) records the timestamp **once**, in `create()`. `render()` reads that saved value. Generating it in `render()` would give different results when another editor joined or printed the page.
 - [server.js](../src/editor/plugins/_example/server.js) counts document changes. Click **Stats** to read that counter from `/api/p/stamp/stats`. The counter resets on reload; saved stamps don't.
@@ -35,9 +38,9 @@ src/editor/plugins/stamp/
 
 Use only the files you need. A browser-only plugin needs no server module. The folder name is the plugin's ID for messages and routes. The element type passed to `registerElement()` is a separate ID stored in the zine.
 
-The server scans folders alphabetically, skipping names that start with `.` or `_`. To disable a plugin, set `"enabled": false` in its `plugin.json`. For example, you can disable bots without disabling cursors. If you disable an element plugin, its objects stay in the document but display a **missing plugin** placeholder, including when printed. Re-enable it before printing.
+The server scans folders alphabetically, skipping names that start with `.` or `_`. To disable a plugin, set `"enabled": false` in its `plugin.json`. For example, you can disable bots without disabling cursors. Disabling `versions` stops new snapshots and hides history without disabling live autosave. Re-enabling it compares the live document with the newest saved version. If you disable an element plugin, its objects stay in the document but display a **missing plugin** placeholder, including when printed. Re-enable it before printing.
 
-**Install only trusted code.** Server modules run inside Node.js, and browser modules run in every editor. Saving a plugin file reloads all plugins and refreshes connected editors once they're done typing or dragging. Check [`/api/plugins`](http://localhost:8040/api/plugins) for the loaded modules and server errors, and the browser console for client errors.
+**Install only trusted code.** Server modules run inside Node.js, and browser modules run in every editor. Where filesystem watching is supported, saving a plugin file reloads **all** plugins. Editors refresh after typing or dragging ends. This stops running bots. Otherwise restart the service. Changes to the core server require a restart. Check [`/api/plugins`](http://localhost:8040/api/plugins) for the loaded modules and server errors, and the browser console for client errors.
 
 ## Add a printable element
 
@@ -91,11 +94,14 @@ Register listeners during setup, before the document arrives. `zine.on(event, fn
 | Event | When to use it |
 | --- | --- |
 | `connect`, `ready`, `disconnect` | `connect` fires on every server hello, `ready` only on the first document load, `disconnect` when the socket closes. |
+| `reset` | A shared restore replaced the document. Discard cached page references, pending requests and run state. |
 | `op`, `select`, `page`, `peers`, `inspector` | React to edits, selection, navigation, participants or inspector changes. `op` receives `(op, { local })`. |
 | `panel`, `panelClose` | `panel(main, strip, pin)` mounts once. Use `pin(peerId, control)` to keep a participant above the control strip until they leave. The optional control node appears beside their row. Use `zine.openPanel()`, `closePanel()` and `panelOpen()` to control it. |
 | `settingsRows`, `settings`, `shortcut` | Add custom rows to `(rows, settings)`, react to settings changes or handle a key outside text entry and dialogs. |
 | `presence`, `person` | Add fields to outgoing presence or badges to the people list with `person(slot, presence, refresh)`. Register each extra field on the server with `api.presenceField(key, sanitize)`. |
 | `overlay`, `magOverlay` | Draw on an editor page with `(layer, page, peers)` or the 3D preview with `(layer, project, peers)`. `project(pageId, x, y)` gives screen coordinates or `null`. Call `zine.refreshOverlay()` after assets load. |
+
+For private previews, `zine.visiblePageId()` identifies the page nearest the viewport centre. `zine.renderPreview(node, doc, index)` renders a read-only page at a zero-based document index. See the [version wheel](../src/editor/plugins/versions/client.js).
 
 `window.zine` exposes the same API in the editor console. Inspect `zine.state`, `zine.currentPage()`, `zine.selection()`, `zine.user` and `zine.peers()`. Other helpers include `zine.select(id)`, `zine.goToPage(id)`, `zine.addTool()`, `zine.addDropHandler()`, `zine.registerFont()`, `zine.pickFiles()`, `zine.upload(file)` and `zine.toast(message)`.
 
@@ -129,12 +135,11 @@ export default function (api) {
 
 - `api.on('op', (zineId, op, meta) => …)` runs after an edit. Read documents with `api.zines.list()` and `api.zines.get(id)`.
 - `api.restore(zineId, snapshot)` replaces the shared document. Require `client.admin` and use a server-owned snapshot. Listen for `reset` on the server and in the editor to release document-specific state. See [versions](../src/editor/plugins/versions/server.js).
-- `zine.renderPreview(node, document, pageIndex)` renders a read-only page. `zine.visiblePageId()` returns the page nearest the editor viewport centre.
 - `connect` and `disconnect` receive `(zineId, client)`. `client.id` identifies one connection. `api.peers(zineId)` returns a map of public presence records; treat it as read-only.
 - `api.on('presence', (zineId, client) => …)` runs when a participant changes their name or a registered presence field. For example, bots mirror their owner's cursor theme without handling every pointer movement.
-- `api.createPeer(zineId, presence)` returns a virtual participant with `id`, `update(patch)` and `leave()`. Virtual peers don't count toward the cover lock. Release connection-owned resources on disconnect. Return a cleanup function from the server module to stop timers and remove remaining peers on reload or shutdown. See [bots](bots.md).
+- `api.createPeer(zineId, presence)` returns a virtual participant with `id`, `update(patch)` and `leave()`. Virtual peers don't count toward the cover lock. Release connection-owned resources on disconnect. Return a cleanup function from the server module to stop timers and remove remaining peers. The host awaits asynchronous cleanup before reloading or shutting down. See [bots](bots.md).
 - `api.route('GET', '/stats', handler)` mounts at `/api/p/<folder>/stats`. Handlers receive `(req, res, url)`. Anchored regular expressions match absolute paths. Helpers include `api.dataDir`, `api.send(res, status, body)` and `api.serveFile(res, base, rel, options)`.
-- `beforePrint` can change the print job, including `copies`, `printer` and `lpArgs`. `afterPdf` can replace `job.pdf`. Return the updated job for the next plugin.
+- `beforePrint` can change the print job, including `copies`, `printer` and `lpArgs`. `afterPdf` can replace `job.pdf`. Mutate the supplied job so the print queue sees the changes. A returned job is passed to subsequent hooks.
 
 ## Shared document changes
 
@@ -144,11 +149,14 @@ For lower-level changes, use `zine.op(op)` in the editor or `api.apply(zineId, o
 
 | Operation | Other fields |
 | --- | --- |
-| `zine.title` | `title` |
+| `zine.title` | `title`, up to 120 characters. Startup resets the shared title to `refactor`. |
+| `zine.format` | `format` from `FORMATS`. Current documents use A7; older A6 documents migrate at startup. |
 | `page.add` | `id`, optional `after` and `elements` |
 | `page.remove` / `page.move` | `id`, plus `index` for a move |
 | `el.add` | `page`, `el` with `id`, `type`, `x`, `y`, `w`, `h`, `rot` (degrees), `z` and `props` |
 | `el.update` | `page`, `id`, `patch` with the changed fields; a `null` property value removes that key |
 | `el.remove` / `el.transfer` | `page`, `id`, plus destination `to` for a transfer |
+
+Page operations address **one page**, not a spread. Keep the two covers first and edit inside spreads in pairs. Limits: 100 pages, 300 elements per page, 65,536 characters of serialized JSON per element's `props`. Use `zine.upload(file)` for image files rather than large data URLs.
 
 For implementation details, see the [browser registry](../src/editor/public/core.js), [editor helpers](../src/editor/public/app.js), [server loader](../src/editor/server/plugins.js) and [document store](../src/editor/server/store.js).
