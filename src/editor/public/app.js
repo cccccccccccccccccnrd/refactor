@@ -1727,6 +1727,7 @@ function toast(msg, ms = 2600) {
 }
 
 const TOP_ROOM = 72; // px kept free above and below a spread at "fit"
+const ZOOM_STEPS = [0.3, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6];
 
 function centerPage() {
   const page = slots.get(S.pageId)?.slot;
@@ -1743,7 +1744,7 @@ function layout() {
   // "fit" shows one whole spread (one page on phones) between the top bar and the bottom
   const cols = matchMedia('(max-width: 760px)').matches ? 1 : 2;
   const fit = Math.min((stage.clientWidth - 64) / (cols * pw), (stage.clientHeight - 2 * TOP_ROOM) / ph);
-  S.scale = S.zoom === 'fit' ? Math.max(0.2, fit) : S.zoom === 'true' ? trueScale() : S.zoom;
+  S.scale = S.zoom === 'fit' ? Math.max(0.2, fit) : trueScale() * (S.zoom === 'true' ? 1 : S.zoom);
   for (const b of document.querySelectorAll('#zoom [data-zoom]')) b.classList.toggle('on', b.dataset.zoom === S.zoom);
   const doc = $('#doc');
   doc.style.setProperty('--s', S.scale);
@@ -1832,12 +1833,26 @@ function closeCalib() {
   centerPage();
 }
 
-function zoomBy(kind) {
-  if (kind === 'true' && (!settings.pxPerMm || S.zoom === 'true')) return openCalib(); // the first time, or 1:1 again: calibrate
+function zoomBy(kind, event) {
+  if (kind === 'true' && (!settings.pxPerMm || S.zoom === 'true')) return openCalib();
   if (kind === 'fit' || kind === 'true') S.zoom = kind;
-  else S.zoom = Math.min(6, Math.max(0.3, S.scale * (kind === '+' ? 1.25 : 0.8)));
+  else {
+    const current = S.zoom === 'fit' ? S.scale / trueScale() : S.zoom === 'true' ? 1 : S.zoom;
+    const next = kind === '+' ? ZOOM_STEPS.find(n => n > current) : ZOOM_STEPS.findLast(n => n < current);
+    if (!next) return;
+    S.zoom = next === 1 ? 'true' : next;
+  }
+  const anchor = event && (event.target.closest('.slot') || slots.get(visiblePageId())?.slot);
+  const before = anchor?.getBoundingClientRect();
   layout();
-  centerPage();
+  if (!anchor) return centerPage();
+  // Keep the same point on the paper under the pointer across the layout change.
+  const after = anchor.getBoundingClientRect();
+  $('#stage').scrollBy({
+    left: after.left - before.left + (event.clientX - before.left) * (after.width / before.width - 1),
+    top: after.top - before.top + (event.clientY - before.top) * (after.height / before.height - 1),
+    behavior: 'instant',
+  });
 }
 
 function askName() {
@@ -1912,7 +1927,7 @@ async function boot() {
   onSettingsChange((next, key) => {
     settings = next;
     applySettings();
-    if (key === 'refactor:settings' && S.zoom === 'true') layout();
+    if (key === 'refactor:settings') layout();
     if (key === 'name') S.me.name = localStorage.getItem('name') || S.me.name;
     sendPresence(true);
     armBar();
@@ -1922,6 +1937,19 @@ async function boot() {
   if (wantPanel) openPanel();
 
   const stage = $('#stage');
+  // Trackpad pinches arrive as a stream of small Ctrl+wheel events.
+  let pinch = 0, lastPinch = 0;
+  stage.addEventListener('wheel', e => {
+    if (!e.ctrlKey || !e.deltaY || mag?.magOpen()) return;
+    e.preventDefault();
+    if (S.drag || !slots.size) return;
+    if (e.timeStamp - lastPinch > 180 || pinch * e.deltaY < 0) pinch = 0;
+    lastPinch = e.timeStamp;
+    pinch += e.deltaY;
+    if (!e.deltaMode && Math.abs(pinch) < 16) return;
+    zoomBy(pinch < 0 ? '+' : '-', e);
+    pinch = 0;
+  }, { passive: false });
   stage.addEventListener('pointerdown', onPointerDown);
   stage.addEventListener('pointermove', onPointerMove);
   stage.addEventListener('pointerup', onPointerUp);
